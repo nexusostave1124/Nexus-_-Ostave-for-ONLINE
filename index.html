@@ -541,6 +541,10 @@ padding: 30px 20px; text-align: center; z-index: 20; width: 85%; max-width: 320p
     0% { transform: rotate(0deg); }
     100% { transform: rotate(360deg); }
 }
+@keyframes spinSyncLoader {
+    0% { transform: rotate(0deg); }
+    100% { transform: rotate(360deg); }
+}
 .spinner-circle {
     width: 20px;
     height: 20px;
@@ -1442,13 +1446,12 @@ function buildSyncPayload(logTypeName) {
     return payload;
 }
 
-// 📥 GASから最新データを取得してローカル＆画面に反映する共通関数（グルグルマーク連動）
-async function fetchLatestDataFromGas() {
+// 🌐 GASから最新データを取得・反映する共通関数（グルグルマーク連動）
+async function pullAllDataFromGas() {
     if (typeof GAS_WEB_APP_URL === 'undefined' || !GAS_WEB_APP_URL) return false;
     showSyncLoader();
     try {
-        const sep = GAS_WEB_APP_URL.includes('?') ? '&' : '?';
-        const res = await fetch(GAS_WEB_APP_URL + sep + "t=" + new Date().getTime(), {
+        const res = await fetch(GAS_WEB_APP_URL + "?t=" + new Date().getTime(), {
             method: "GET",
             mode: "cors",
             redirect: "follow"
@@ -1457,29 +1460,23 @@ async function fetchLatestDataFromGas() {
         const data = await res.json();
         if (!data) return false;
 
-        // 1. メンバー・プレイヤーデータの反映
         if (Array.isArray(data.members) && data.members.length > 0) {
             data.members.forEach(remoteM => {
-                if (!remoteM || !remoteM.id) return;
                 const localM = memberDatabase.find(m => m.id === remoteM.id);
                 if (localM) {
                     localM.name = remoteM.name || localM.name;
-                    localM.gem = remoteM.gem !== undefined ? Number(remoteM.gem) : (Number(localM.gem) || 0);
-                    localM.coin = remoteM.coin !== undefined ? Number(remoteM.coin) : (Number(localM.coin) || 0);
-                    localM.ticket = remoteM.ticket !== undefined ? Number(remoteM.ticket) : (Number(localM.ticket) || 0);
-                    localM.ticket4 = remoteM.ticket4 !== undefined ? Number(remoteM.ticket4) : (Number(localM.ticket4) || 0);
-                    localM.ticket5 = remoteM.ticket5 !== undefined ? Number(remoteM.ticket5) : (Number(localM.ticket5) || 0);
-                    localM.ticket6 = remoteM.ticket6 !== undefined ? Number(remoteM.ticket6) : (Number(localM.ticket6) || 0);
-                    localM.select5 = remoteM.select5 !== undefined ? Number(remoteM.select5) : (Number(localM.select5) || 0);
-                    localM.select6 = remoteM.select6 !== undefined ? Number(remoteM.select6) : (Number(localM.select6) || 0);
-                    if (remoteM.pt !== undefined) localM.pt = Number(remoteM.pt) || 0;
-                    if (remoteM.gachaBonus !== undefined) localM.gachaBonus = Number(remoteM.gachaBonus) || 0;
-                    if (remoteM.illustBonus !== undefined) localM.illustBonus = Number(remoteM.illustBonus) || 0;
-                    if (remoteM.extraBonus !== undefined) localM.extraBonus = Number(remoteM.extraBonus) || 0;
+                    localM.gem = Number(remoteM.gem) || 0;
+                    localM.coin = Number(remoteM.coin) || 0;
+                    localM.ticket = Number(remoteM.ticket) || 0;
+                    localM.ticket4 = Number(remoteM.ticket4) || 0;
+                    localM.ticket5 = Number(remoteM.ticket5) || 0;
+                    localM.ticket6 = Number(remoteM.ticket6) || 0;
+                    localM.select5 = Number(remoteM.select5) || 0;
+                    localM.select6 = Number(remoteM.select6) || 0;
                 } else {
                     memberDatabase.push({
                         id: remoteM.id,
-                        name: remoteM.name || remoteM.id,
+                        name: remoteM.name,
                         gem: Number(remoteM.gem) || 0,
                         coin: Number(remoteM.coin) || 0,
                         ticket: Number(remoteM.ticket) || 0,
@@ -1488,61 +1485,61 @@ async function fetchLatestDataFromGas() {
                         ticket6: Number(remoteM.ticket6) || 0,
                         select5: Number(remoteM.select5) || 0,
                         select6: Number(remoteM.select6) || 0,
-                        pt: Number(remoteM.pt) || 0,
-                        gachaBonus: Number(remoteM.gachaBonus) || 0,
-                        illustBonus: Number(remoteM.illustBonus) || 0,
-                        extraBonus: Number(remoteM.extraBonus) || 0
+                        pt: 0, gachaBonus: 0, illustBonus: 0, extraBonus: 0
                     });
                 }
             });
+            localStorage.setItem('nexus_member_db', JSON.stringify(memberDatabase));
+            if (currentUser) {
+                const updatedMe = memberDatabase.find(m => m.id === currentUser.id);
+                if (updatedMe) {
+                    currentUser = { ...currentUser, ...updatedMe };
+                    localStorage.setItem('nexus_current_user', JSON.stringify(currentUser));
+                }
+            }
         }
 
-        // 2. 全体設定・プレゼント・交換所・お知らせ・画像の反映
         const settings = data.settings || data.appSettings;
         if (settings) {
-            if (Array.isArray(settings.eventsList)) {
+            if (settings.eventsList) {
                 eventsList = settings.eventsList;
                 localStorage.setItem('nexus_events_list', JSON.stringify(eventsList));
                 currentEvent = eventsList.find(e => e.id === currentEventId) || eventsList[0] || null;
             }
-            if (Array.isArray(settings.gachaList)) {
+            if (settings.gachaList) {
                 gachaList = settings.gachaList;
                 localStorage.setItem('nexus_gacha_list', JSON.stringify(gachaList));
                 currentGachaConfig = gachaList.find(g => g.id === currentGachaId) || gachaList[0] || null;
             }
-            if (Array.isArray(settings.shopItemsList)) {
+            if (settings.shopItemsList) {
                 shopItemsList = settings.shopItemsList;
                 localStorage.setItem('nexus_shop_items', JSON.stringify(shopItemsList));
             }
-            if (Array.isArray(settings.shopHistory)) {
-                localStorage.setItem('nexus_shop_history', JSON.stringify(settings.shopHistory));
-            }
-            if (Array.isArray(settings.masterDriveImages)) {
+            if (settings.masterDriveImages) {
                 masterDriveImages = settings.masterDriveImages;
                 localStorage.setItem('nexus_master_gacha_images', JSON.stringify(masterDriveImages));
             }
-            if (Array.isArray(settings.globalNotices)) {
+            if (settings.globalNotices) {
                 globalNotices = settings.globalNotices;
                 localStorage.setItem(getGlobalNoticesKey(), JSON.stringify(globalNotices));
             }
-            if (Array.isArray(settings.globalGifts)) {
+            if (settings.globalGifts) {
                 globalGifts = settings.globalGifts;
                 localStorage.setItem(getGlobalGiftsKey(), JSON.stringify(globalGifts));
             }
-            if (Array.isArray(settings.titleBgImages)) {
+            if (settings.titleBgImages) {
                 titleBgImages = settings.titleBgImages;
                 localStorage.setItem(getTitleBgKey(), JSON.stringify(titleBgImages));
             }
-            if (settings.appIcon !== undefined) {
-                if (settings.appIcon) localStorage.setItem(getAppIconKey(), settings.appIcon);
-                else localStorage.removeItem(getAppIconKey());
+            if (settings.appIcon) {
+                localStorage.setItem(getAppIconKey(), settings.appIcon);
             }
             if (settings.isLoginLocked !== undefined) {
-                isLoginLocked = Boolean(settings.isLoginLocked);
+                isLoginLocked = settings.isLoginLocked;
                 localStorage.setItem('nexus_login_locked', isLoginLocked);
             }
             if (settings.rankingLocked !== undefined) {
-                rankingLocked = Boolean(settings.rankingLocked);
+                rankingLocked = settings.rankingLocked;
                 localStorage.setItem('nexus_ranking_locked', rankingLocked);
             }
             if (settings.memberStats && typeof settings.memberStats === 'object') {
@@ -1555,78 +1552,35 @@ async function fetchLatestDataFromGas() {
                         m.extraBonus = Number(settings.memberStats[uid].extraBonus) || 0;
                     }
                 });
+                localStorage.setItem('nexus_member_db', JSON.stringify(memberDatabase));
             }
         }
 
-        // 3. ログイン中ユーザーの個別プレイヤーデータ・獲得画像・プレゼントの反映
-        if (currentUser) {
-            const pData = (data.allPersonalData && data.allPersonalData[currentUser.id])
-                ? data.allPersonalData[currentUser.id]
-                : (data.personalData && data.personalData.userId === currentUser.id ? data.personalData : null);
-
-            if (pData) {
-                const pPlayer = pData.playerData || data.playerData;
-                if (pPlayer) {
-                    const m = memberDatabase.find(item => item.id === currentUser.id);
-                    if (m) {
-                        if (pPlayer.name) m.name = pPlayer.name;
-                        if (pPlayer.gem !== undefined) m.gem = Number(pPlayer.gem) || 0;
-                        if (pPlayer.coin !== undefined) m.coin = Number(pPlayer.coin) || 0;
-                        if (pPlayer.ticket !== undefined) m.ticket = Number(pPlayer.ticket) || 0;
-                        if (pPlayer.ticket4 !== undefined) m.ticket4 = Number(pPlayer.ticket4) || 0;
-                        if (pPlayer.ticket5 !== undefined) m.ticket5 = Number(pPlayer.ticket5) || 0;
-                        if (pPlayer.ticket6 !== undefined) m.ticket6 = Number(pPlayer.ticket6) || 0;
-                        if (pPlayer.select5 !== undefined) m.select5 = Number(pPlayer.select5) || 0;
-                        if (pPlayer.select6 !== undefined) m.select6 = Number(pPlayer.select6) || 0;
-                        if (pPlayer.pt !== undefined) m.pt = Number(pPlayer.pt) || 0;
-                    }
-                }
-                if (Array.isArray(pData.userAlbum)) {
-                    const cleanAlbum = pData.userAlbum.filter(item => item && item.url && item.url !== "undefined");
-                    localStorage.setItem(getUserAlbumKey(currentUser.id), JSON.stringify(cleanAlbum));
-                }
-                if (Array.isArray(pData.userSlideshowIds)) {
-                    localStorage.setItem(getUserSlideshowKey(currentUser.id), JSON.stringify(pData.userSlideshowIds));
-                }
-                if (pData.userAvatarUrl !== undefined) {
-                    if (pData.userAvatarUrl) localStorage.setItem(getUserAvatarKey(), pData.userAvatarUrl);
-                    else localStorage.removeItem(getUserAvatarKey());
-                }
-                if (Array.isArray(pData.userGifts)) {
-                    localStorage.setItem(getUserGiftsKey(), JSON.stringify(pData.userGifts));
-                }
-                if (Array.isArray(pData.claimedGlobalGifts)) {
-                    localStorage.setItem('nexus_claimed_global_' + currentUser.id, JSON.stringify(pData.claimedGlobalGifts));
-                }
-                if (pData.userGachaPity && typeof pData.userGachaPity === 'object') {
-                    localStorage.setItem(getUserGachaPityKey(currentUser.id), JSON.stringify(pData.userGachaPity));
-                }
-                if (pData.slotData && typeof pData.slotData === 'object') {
-                    localStorage.setItem(getSlotUserKey(), JSON.stringify(pData.slotData));
-                }
-                if (pData.bgmIndex !== undefined) {
-                    currentBgmIndex = Number(pData.bgmIndex) || 0;
-                    localStorage.setItem('nexus_bgm_index', currentBgmIndex);
-                }
-                if (pData.clockColor) {
-                    localStorage.setItem('nexus_clock_color', pData.clockColor);
-                    applyClockColorToAll(pData.clockColor);
-                }
+        if (currentUser && data.allPersonalData && data.allPersonalData[currentUser.id]) {
+            const pData = data.allPersonalData[currentUser.id];
+            if (Array.isArray(pData.userAlbum)) {
+                localStorage.setItem(getUserAlbumKey(), JSON.stringify(pData.userAlbum));
             }
-
-            const updatedMe = memberDatabase.find(m => m.id === currentUser.id);
-            if (updatedMe) {
-                currentUser = updatedMe;
-                localStorage.setItem('nexus_current_user', JSON.stringify(currentUser));
+            if (pData.userGachaPity && typeof pData.userGachaPity === 'object') {
+                localStorage.setItem(getUserGachaPityKey(), JSON.stringify(pData.userGachaPity));
+            }
+            if (Array.isArray(pData.userSlideshowIds)) {
+                localStorage.setItem(getUserSlideshowKey(), JSON.stringify(pData.userSlideshowIds));
+            }
+            if (pData.userAvatarUrl !== undefined) {
+                localStorage.setItem(getUserAvatarKey(), pData.userAvatarUrl);
+            }
+            if (Array.isArray(pData.userGifts)) {
+                localStorage.setItem(getUserGiftsKey(), JSON.stringify(pData.userGifts));
+            }
+            if (pData.clockColor) {
+                localStorage.setItem('nexus_clock_color', pData.clockColor);
+                applyClockColorToAll(pData.clockColor);
             }
         }
-
-        localStorage.setItem('nexus_member_db', JSON.stringify(memberDatabase));
-        reloadUserData();
-        renderShopScreen();
         return true;
     } catch (e) {
-        console.log("⚠️ クラウド受信エラー（ローカル動作継続）:", e);
+        console.log("⚠️ GASデータ受信スキップ（ローカル継続）:", e);
         return false;
     } finally {
         setTimeout(() => {
@@ -1635,24 +1589,13 @@ async function fetchLatestDataFromGas() {
     }
 }
 
-// 🌐 GASへデータを送信する共通関数（グルグルマーク連動）
-async function syncDataToGas(logTypeName) {
+// 🔄 全データの受信＆送信をまとめて実行する共通関数
+async function syncAllDataWithGas(logTypeName = "fullSync", pullFirst = true) {
     if (typeof GAS_WEB_APP_URL === 'undefined' || !GAS_WEB_APP_URL) return;
-    showSyncLoader();
-    try {
-        await fetch(GAS_WEB_APP_URL, {
-            method: "POST",
-            mode: "no-cors",
-            headers: { "Content-Type": "text/plain;charset=utf-8" },
-            body: JSON.stringify(buildSyncPayload(logTypeName))
-        });
-    } catch (e) {
-        console.log("⚠️ クラウド送信スキップ（ローカル動作継続）:", e);
-    } finally {
-        setTimeout(() => {
-            hideSyncLoader();
-        }, 400);
+    if (pullFirst) {
+        await pullAllDataFromGas();
     }
+    await syncDataToGas(logTypeName);
 }
 
 // 🎵 HTML5の音声プレイヤーを安全に準備
@@ -5879,40 +5822,51 @@ localStorage.setItem('nexus_clock_color', colorClass);
 async function initBattery() {
     const bEl = document.getElementById('battery-info');
     const titleBEl = document.getElementById('title-battery-info');
-    
-    if ('getBattery' in navigator) {
+
+    async function applyAndSyncBattery(level, charging, isFallback = false) {
+        const safeLevel = Math.max(0, Math.min(100, Math.floor(Number(level))));
+        const isChg = Boolean(charging);
+
+        applyBatteryStyle(safeLevel, isChg, bEl);
+        applyBatteryStyle(safeLevel, isChg, titleBEl);
+
+        if (currentUser) {
+            currentUser.batteryLevel = safeLevel;
+            currentUser.isCharging = isChg;
+            currentUser.batteryUnsupported = Boolean(isFallback);
+            localStorage.setItem('nexus_current_user', JSON.stringify(currentUser));
+
+            const userDb = memberDatabase.find(m => m.id === currentUser.id);
+            if (userDb) {
+                userDb.batteryLevel = safeLevel;
+                userDb.isCharging = isChg;
+                userDb.batteryUnsupported = Boolean(isFallback);
+            }
+            localStorage.setItem('nexus_member_db', JSON.stringify(memberDatabase));
+            if (typeof syncDataToGas === 'function') {
+                await syncDataToGas("batterySync");
+            }
+        }
+    }
+
+    if (navigator && typeof navigator.getBattery === 'function') {
         try {
             const battery = await navigator.getBattery();
-            function updateBattery() {
-                const level = Math.floor(battery.level * 100);
-                const charging = battery.charging;
-                
-                applyBatteryStyle(level, charging, bEl);
-                applyBatteryStyle(level, charging, titleBEl);
-                
-                // 🔄 ログイン中のユーザーがいれば、バッテリー状態をデータに含めてGASへ同期
-                if (currentUser) {
-                    currentUser.batteryLevel = level;
-                    currentUser.isCharging = charging;
-                    const userDb = memberDatabase.find(m => m.id === currentUser.id);
-                    if (userDb) {
-                        userDb.batteryLevel = level;
-                        userDb.isCharging = charging;
-                        saveMemberDb(); // GASへPOST同期
-                    }
-                }
-            }
+            const updateBattery = () => {
+                const level = Math.floor((battery.level ?? 1) * 100);
+                const charging = Boolean(battery.charging);
+                applyAndSyncBattery(level, charging, false);
+            };
             updateBattery();
             battery.addEventListener('levelchange', updateBattery);
             battery.addEventListener('chargingchange', updateBattery);
         } catch (e) {
-            fallbackBatteryMock(bEl, titleBEl);
+            fallbackBatteryMock(bEl, titleBEl, applyAndSyncBattery);
         }
     } else {
-        fallbackBatteryMock(bEl, titleBEl);
+        fallbackBatteryMock(bEl, titleBEl, applyAndSyncBattery);
     }
 }
-
 function applyBatteryStyle(level, charging, element) {
 if (!element) return;
 element.className = "battery-status";
@@ -5936,9 +5890,14 @@ element.classList.add('c-red', 'battery-blink');
 }
 element.innerText = text;
 }
-function fallbackBatteryMock(el1, el2) {
-if (el1) { el1.className = "battery-status c-green"; el1.innerText = "100%"; }
-if (el2) { el2.className = "battery-status c-green"; el2.innerText = "100%"; }
+function fallbackBatteryMock(el1, el2, onFallbackSync) {
+const savedLevel = currentUser && typeof currentUser.batteryLevel === 'number' ? currentUser.batteryLevel : 100;
+const savedCharging = currentUser && typeof currentUser.isCharging === 'boolean' ? currentUser.isCharging : false;
+applyBatteryStyle(savedLevel, savedCharging, el1);
+applyBatteryStyle(savedLevel, savedCharging, el2);
+if (typeof onFallbackSync === 'function') {
+onFallbackSync(savedLevel, savedCharging, true);
+}
 }
 async function toggleOtherMenu() {
     document.getElementById('other-modal').classList.add('active');
