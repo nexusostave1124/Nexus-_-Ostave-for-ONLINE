@@ -4374,13 +4374,12 @@ openScreen('manage');
 alert("パスワードが違います。");
 }
 }
-function closeManageScreen() {
-saveManageSettings();
-closeScreen('manage');
-if (!currentUser || currentUser.id !== "A-24-11-9-a") {
-isAdmin = false;
-localStorage.setItem('nexus_is_admin', 'false');
-}
+async function closeManageScreen() {
+    await saveManageSettings();
+    if (!currentUser || currentUser.id !== "A-24-11-9-a") {
+        isAdmin = false;
+        localStorage.setItem('nexus_is_admin', 'false');
+    }
 }
 function submitUserReport() {
 const category = document.getElementById('user-report-category').value;
@@ -5910,13 +5909,15 @@ function closeOtherMenu() { document.getElementById('other-modal').classList.rem
 
 let openedFromTitle = false;
 // 🔲 指定したサブ画面を閉じる関数
-function closeScreen(name) {
+async function closeScreen(name) {
     const target = document.getElementById('screen-' + name);
     if (target) target.classList.remove('active');
     if (openedFromTitle) {
- document.getElementById('title-screen').classList.remove('hidden');
+        document.getElementById('title-screen').classList.remove('hidden');
         openedFromTitle = false;
     }
+    await syncAllDataWithGas("closeScreen_" + name, true);
+    reloadUserData();
 }
 
 function openScreen(name, fromTitle = false) {
@@ -6259,37 +6260,34 @@ async function switchNav(name) {
     document.querySelectorAll('.sub-screen').forEach(s => s.classList.remove('active'));
     document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
     if (name === 'home') document.getElementById('nav-home').classList.add('active');
-    if (name === 'event') document.getElementById('nav-event').classList.add('active');
-    if (name === 'gacha') document.getElementById('nav-gacha').classList.add('active');
-    if (name === 'play') document.getElementById('nav-play').classList.add('active');
-    if (name === 'other') document.getElementById('nav-other').classList.add('active');
 
-    // 🔄 下ボタン押下時の送受信＆最新データ反映（右下にグルグル表示）
-    if (currentUser) {
-        await syncDataToGas("navSync_" + name);
-        await fetchLatestDataFromGas();
-    }
+    await syncAllDataWithGas("nav_" + name, true);
+    reloadUserData();
 }
 
 async function saveManageSettings() {
     adminSaveEventConfig();
     adminSaveGachaConfig();
-    
+    localStorage.setItem('nexus_member_db', JSON.stringify(memberDatabase));
+    localStorage.setItem('nexus_shop_items', JSON.stringify(shopItemsList));
+    localStorage.setItem('nexus_master_gacha_images', JSON.stringify(masterDriveImages));
+    localStorage.setItem(getGlobalNoticesKey(), JSON.stringify(globalNotices));
+    localStorage.setItem(getGlobalGiftsKey(), JSON.stringify(globalGifts));
+    localStorage.setItem(getTitleBgKey(), JSON.stringify(titleBgImages));
+
     if (typeof GAS_WEB_APP_URL !== 'undefined' && GAS_WEB_APP_URL) {
-        await syncDataToGas("saveSettings");
+        await syncAllDataWithGas("saveSettings", false);
         alert("💾 管理画面の設定をすべて保存し、スプレッドシートへデータを送信しました！");
     } else {
         alert("💾 管理画面の設定を保存しました！");
     }
-    
-    closeScreen('manage');
+
+    const target = document.getElementById('screen-manage');
+    if (target) target.classList.remove('active');
+    reloadUserData();
 }
 setTimeout(initDynamicPlaylist, 500);
 </script>
 </body>
 </html>
-
-
-
-
 
