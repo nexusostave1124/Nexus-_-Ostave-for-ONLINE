@@ -1589,6 +1589,34 @@ async function pullAllDataFromGas() {
     }
 }
 
+// 📤 GASへ最新データを送信する関数（不足していた本体）
+async function syncDataToGas(logTypeName = "sync") {
+    if (typeof GAS_WEB_APP_URL === 'undefined' || !GAS_WEB_APP_URL) return false;
+    showSyncLoader();
+    try {
+        const payload = buildSyncPayload(logTypeName);
+        await fetch(GAS_WEB_APP_URL, {
+            method: "POST",
+            mode: "no-cors",
+            headers: { "Content-Type": "text/plain;charset=utf-8" },
+            body: JSON.stringify(payload)
+        });
+        return true;
+    } catch (e) {
+        console.log("⚠️ GASデータ送信スキップ（ローカル継続）:", e);
+        return false;
+    } finally {
+        setTimeout(() => {
+            hideSyncLoader();
+        }, 400);
+    }
+}
+
+// 📥 旧関数名（fetchLatestDataFromGas）呼び出し時のエラー防止用エイリアス
+async function fetchLatestDataFromGas() {
+    return await pullAllDataFromGas();
+}
+
 // 🔄 全データの受信＆送信をまとめて実行する共通関数
 async function syncAllDataWithGas(logTypeName = "fullSync", pullFirst = true) {
     if (typeof GAS_WEB_APP_URL === 'undefined' || !GAS_WEB_APP_URL) return;
@@ -6290,4 +6318,8 @@ setTimeout(initDynamicPlaylist, 500);
 </script>
 </body>
 </html>
+
+
+
+
 
