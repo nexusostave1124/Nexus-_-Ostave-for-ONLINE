@@ -539,10 +539,6 @@ padding: 30px 20px; text-align: center; z-index: 20; width: 85%; max-width: 320p
 #sync-loading-spinner.active {
     display: flex;
 }
-.@keyframes spinSyncLoader {
-    0% { transform: rotate(0deg); }
-    100% { transform: rotate(360deg); }
-}
 @keyframes spinSyncLoader {
     0% { transform: rotate(0deg); }
     100% { transform: rotate(360deg); }
@@ -1283,7 +1279,21 @@ padding: 30px 20px; text-align: center; z-index: 20; width: 85%; max-width: 320p
 ★2時、全ユーザーのプレゼントに自動配布する
 </label>
 <button class="admin-btn" onclick="adminAddGachaIllustration()">➕ ガチャラインナップに追加する</button>
-<div id="admin-gacha-lineup-by-rarity" style="margin-top: 15px; font-size: 0.8rem;"></div>
+<div style="margin-top: 14px; background: #222; padding: 10px; border-radius: 8px; border: 1px solid #444;">
+<div style="font-size: 0.8rem; color: #ffee00; font-weight: bold; margin-bottom: 6px;">👁️ ラインナップ一覧の絵表示設定 (★6 / ★5 / ★4)</div>
+<div style="display: flex; gap: 14px; font-size: 0.85rem;">
+<label style="display: flex; align-items: center; gap: 5px; cursor: pointer; color: #ff66ee; font-weight: bold;">
+<input type="checkbox" id="admin-lineup-show-img-6" onchange="toggleLineupRarityImagePreview('★6', this.checked)"> ★6 絵を表示
+</label>
+<label style="display: flex; align-items: center; gap: 5px; cursor: pointer; color: #ffee00; font-weight: bold;">
+<input type="checkbox" id="admin-lineup-show-img-5" onchange="toggleLineupRarityImagePreview('★5', this.checked)"> ★5 絵を表示
+</label>
+<label style="display: flex; align-items: center; gap: 5px; cursor: pointer; color: #ff5566; font-weight: bold;">
+<input type="checkbox" id="admin-lineup-show-img-4" onchange="toggleLineupRarityImagePreview('★4', this.checked)"> ★4 絵を表示
+</label>
+</div>
+</div>
+<div id="admin-gacha-lineup-by-rarity" style="margin-top: 12px; font-size: 0.8rem;"></div>
 </div>
 <div class="admin-section">
 <h4>🎁 プレゼント・一斉送信管理</h4>
@@ -2671,7 +2681,7 @@ if (n1 === n2 && n2 === n3) {
        sData.inST = true;
     sData.inJitan = false; // 大当り直後はSTからスタート
     
-    // 指定されたST・時短回数の設定
+       // 指定されたST・時短回数の設定
     if (hitColor === "GOLD") {
         sData.stCount = 50;
         sData.jitanCount = 80;
@@ -2830,10 +2840,28 @@ renderBigSmallUI(`ハズレ...  右の数字は ${revealed} でした。`);
 }
 function addCurrentPt(pts) {
 if (!currentUser) return;
+const addVal = Number(pts) || 0;
 let userDb = memberDatabase.find(m => m.id === currentUser.id);
-if (userDb) {
-userDb.pt = (userDb.pt || 0) + pts;
+if (!userDb) {
+userDb = {
+id: currentUser.id,
+name: currentUser.name || currentUser.id,
+gem: Number(currentUser.gem) || 0,
+coin: Number(currentUser.coin) || 0,
+pt: 0,
+gachaBonus: 0,
+illustBonus: 0,
+extraBonus: 0
+};
+memberDatabase.push(userDb);
+}
+userDb.pt = (Number(userDb.pt) || 0) + addVal;
+currentUser.pt = userDb.pt;
+localStorage.setItem('nexus_current_user', JSON.stringify(currentUser));
 saveMemberDb();
+renderEventScreen();
+if (typeof syncDataToGas === 'function') {
+syncDataToGas("eventPtSync");
 }
 }
 function openRankingModal() {
@@ -3056,8 +3084,8 @@ async function renderAdminGasDataView() {
         html += `<div style="color:#888;">楽曲データがありません（デフォルトリスト使用中）</div>`;
     } else {
         html += `<div style="display:flex; flex-direction:column; gap:4px;">`;
-        dynamicSongsList.forEach(song => {
-            html += `<div style="background:#181818; padding:4px 8px; border-radius:4px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">・song.title({song.youtubeId})</div>`;
+               dynamicSongsList.forEach(song => {
+            html += `<div style="background:#181818; padding:4px 8px; border-radius:4px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">・${song.title} (${song.youtubeId})</div>`;
         });
         html += `</div>`;
     }
@@ -3125,6 +3153,21 @@ if (shopItemsList.length === 0) {
 container.innerHTML += `<div style="color:#888;">登録されている商品はありません。</div>`;
 return;
 }
+shopItemsList.forEach(item => {
+const imgRender = (item.imgType === 'emoji') ? `<span style="font-size:1.2rem;">${item.imgVal}</span>` : `<img src="${item.imgVal}" style="width:24px; height:24px; object-fit:cover; border-radius:4px;">`;
+const row = document.createElement('div');
+row.style.cssText = "display:flex; justify-content:space-between; align-items:center; background:#222; padding:6px 10px; border-radius:6px; margin-bottom:4px;";
+row.innerHTML = `
+<div style="display:flex; align-items:center; gap:8px;">
+${imgRender}
+<span style="font-weight:bold; color:#fff;">${item.name}</span>
+<span style="color:#00f5d4; font-size:0.75rem;">💎 ${item.cost.toLocaleString()}</span>
+</div>
+<button onclick="adminDeleteShopItem('${item.id}')" style="background:#ff334b; color:#fff; border:none; padding:3px 8px; border-radius:4px; cursor:pointer; font-size:0.75rem;">削除</button>
+`;
+container.appendChild(row);
+});
+}
 function renderAdminShopHistoryList() {
     const container = document.getElementById('admin-shop-history-list');
     if (!container) return;
@@ -3148,7 +3191,6 @@ function renderAdminShopHistoryList() {
     });
     container.innerHTML = html;
 }
-
 function adminDeleteShopHistoryItem(index) {
     if (confirm("この交換履歴を1件削除しますか？")) {
         let shopHistory = JSON.parse(localStorage.getItem('nexus_shop_history')) || [];
@@ -3157,28 +3199,12 @@ function adminDeleteShopHistoryItem(index) {
         renderAdminShopHistoryList();
     }
 }
-
 function adminClearShopHistory() {
     if (confirm("⚠️ 交換所の交換履歴をすべて削除しますか？")) {
         localStorage.removeItem('nexus_shop_history');
         renderAdminShopHistoryList();
         alert("🗑️ 交換履歴をすべて削除しました。");
     }
-}
-shopItemsList.forEach(item => {
-const imgRender = (item.imgType === 'emoji') ? `<span style="font-size:1.2rem;">${item.imgVal}</span>` : `<img src="${item.imgVal}" style="width:24px; height:24px; object-fit:cover; border-radius:4px;">`;
-const row = document.createElement('div');
-row.style.cssText = "display:flex; justify-content:space-between; align-items:center; background:#222; padding:6px 10px; border-radius:6px; margin-bottom:4px;";
-row.innerHTML = `
-<div style="display:flex; align-items:center; gap:8px;">
-${imgRender}
-<span style="font-weight:bold; color:#fff;">${item.name}</span>
-<span style="color:#00f5d4; font-size:0.75rem;">💎 ${item.cost.toLocaleString()}</span>
-</div>
-<button onclick="adminDeleteShopItem('${item.id}')" style="background:#ff334b; color:#fff; border:none; padding:3px 8px; border-radius:4px; cursor:pointer; font-size:0.75rem;">削除</button>
-`;
-container.appendChild(row);
-});
 }
 function renderShopScreen() {
 const container = document.getElementById('shop-items-container');
@@ -3914,7 +3940,7 @@ function renderGachaScreen() {
         </div>`;
         return;
     }
-    const rates = GACHA_RATES[currentGachaConfig.type] || { "★6": 0, "★5": 0, "★4": 0, "★3": 0, "★2": 100 };
+       const rates = getEffectiveGachaRates(currentGachaConfig);
     const costSingle = (currentGachaConfig.costSingle !== undefined) ? Number(currentGachaConfig.costSingle) : 300;
     const costMulti = (currentGachaConfig.costMulti !== undefined) ? Number(currentGachaConfig.costMulti) : 3000;
     
@@ -4025,12 +4051,52 @@ function renderGachaScreen() {
                         </div>
                     `).join('') : '<p style="font-size: 0.75rem; color: #aaa; text-align: center; grid-column: span 3;">対象アイテムがありません</p>'}
                 </div>
+                               <div style="background: #181818; border: 1px solid #444; border-radius: 8px; padding: 10px; margin-bottom: 12px;">
+                    <div style="font-size: 0.8rem; font-weight: bold; color: #00f5d4; margin-bottom: 6px;">➕ ラインナップ追加</div>
+                    <select id="gacha-menu-add-rarity" style="width: 100%; padding: 6px; background: #222; color: #fff; border: 1px solid #555; border-radius: 6px; margin-bottom: 6px; font-size: 0.8rem;">
+                        <option value="★6">★6</option>
+                        <option value="★5">★5</option>
+                        <option value="★4">★4</option>
+                        <option value="★3">★3</option>
+                        <option value="★2" selected>★2</option>
+                    </select>
+                    <select id="gacha-menu-add-img-select" style="width: 100%; padding: 6px; background: #222; color: #fff; border: 1px solid #555; border-radius: 6px; margin-bottom: 6px; font-size: 0.8rem;">
+                        <option value="">(ドライブ画像から選択)</option>
+                        ${masterDriveImages.map(img => `<option value="${img.url}">${img.name}</option>`).join('')}
+                    </select>
+                    <input type="text" id="gacha-menu-add-url" placeholder="または画像URLを直接入力" style="width: 100%; padding: 6px; background: #222; color: #fff; border: 1px solid #555; border-radius: 6px; margin-bottom: 6px; font-size: 0.8rem;">
+                    <input type="text" id="gacha-menu-add-name" placeholder="イラスト名 (任意)" style="width: 100%; padding: 6px; background: #222; color: #fff; border: 1px solid #555; border-radius: 6px; margin-bottom: 8px; font-size: 0.8rem;">
+                    <button type="button" onclick="addLineupFromGachaMenu()" style="width: 100%; background: #ffee00; color: #000; border: none; padding: 7px; border-radius: 6px; font-weight: bold; cursor: pointer; font-size: 0.8rem;">ラインナップに追加する</button>
+                </div>
                 <button onclick="toggleGachaRateModal()" style="width: 100%; background: #00f5d4; color: #000; border: none; padding: 8px; border-radius: 6px; font-weight: bold; cursor: pointer;">閉じる</button>
             </div>
         </div>
-    </div>
     `;
 
+function addLineupFromGachaMenu() {
+const rarityEl = document.getElementById('gacha-menu-add-rarity');
+const imgSelEl = document.getElementById('gacha-menu-add-img-select');
+const urlInputEl = document.getElementById('gacha-menu-add-url');
+const nameInputEl = document.getElementById('gacha-menu-add-name');
+const rarity = rarityEl ? rarityEl.value : "★2";
+const selectedUrl = imgSelEl ? imgSelEl.value.trim() : "";
+const customUrl = urlInputEl ? urlInputEl.value.trim() : "";
+const finalUrl = customUrl || selectedUrl;
+if (!finalUrl) {
+alert("画像を選択するか、画像URLを入力してください。");
+return;
+}
+const selText = (imgSelEl && imgSelEl.selectedIndex > 0) ? imgSelEl.options[imgSelEl.selectedIndex].text : "カスタムイラスト";
+const finalName = (nameInputEl && nameInputEl.value.trim()) ? nameInputEl.value.trim() : selText;
+const added = addLineupItemCore(rarity, finalUrl, finalName, true);
+if (!added) return;
+if (urlInputEl) urlInputEl.value = "";
+if (nameInputEl) nameInputEl.value = "";
+if (imgSelEl) imgSelEl.value = "";
+if (typeof populateAdminSelects === 'function') populateAdminSelects();
+renderAdminGachaLineupByRarity();
+alert(`✅ ラインナップに「${added.name}」を追加しました！`);
+}
        if (window.gachaSlideInterval) {
         clearInterval(window.gachaSlideInterval);
         window.gachaSlideInterval = null;
@@ -4057,25 +4123,43 @@ function renderGachaScreen() {
 }
 
 function updateClock() {
-    const now = new Date();
-    const h = String(now.getHours()).padStart(2, '0');
-    const m = String(now.getMinutes()).padStart(2, '0');
-    const s = String(now.getSeconds()).padStart(2, '0');
-    const timeStr = `${h}:${m}:${s}`;
-
-    const rClock = document.getElementById('real-clock');
-    if (rClock) rClock.innerText = timeStr;
-
-    const titleClock = document.getElementById('title-clock');
-    if (titleClock) titleClock.innerText = timeStr;
-
-    const eventClock = document.getElementById('event-clock');
-    if (eventClock) eventClock.innerText = timeStr;
-
-    const gachaClock = document.getElementById('gacha-live-clock');
-    if (gachaClock) gachaClock.innerText = timeStr;
-
-    checkAndUpdateAutomaticStatus();
+const now = new Date();
+const h = String(now.getHours()).padStart(2, '0');
+const m = String(now.getMinutes()).padStart(2, '0');
+const s = String(now.getSeconds()).padStart(2, '0');
+const timeStr = `${h}:${m}:${s}`;
+const rClock = document.getElementById('real-clock');
+if (rClock) rClock.innerText = timeStr;
+const titleClock = document.getElementById('title-clock');
+if (titleClock) titleClock.innerText = timeStr;
+const eventClock = document.getElementById('event-clock');
+if (eventClock) eventClock.innerText = timeStr;
+const gachaClock = document.getElementById('gacha-live-clock');
+if (gachaClock) {
+gachaClock.innerText = timeStr;
+const savedColorClass = localStorage.getItem('nexus_clock_color');
+const colorMap = {
+'c-white': '#ffffff',
+'c-blue': '#3388ff',
+'c-red': '#ff334b',
+'c-yellow': '#ffee00',
+'c-green': '#00ff66',
+'c-skyblue': '#00bfff',
+'c-orange': '#ff9900',
+'c-black': '#111111'
+};
+const activeColor = (typeof clockFontColor !== 'undefined' && clockFontColor) ? clockFontColor :
+                    ((typeof homeClockColor !== 'undefined' && homeClockColor) ? homeClockColor :
+                    (savedColorClass && colorMap[savedColorClass] ? colorMap[savedColorClass] : null));
+if (activeColor) {
+gachaClock.style.color = activeColor;
+gachaClock.style.textShadow = `0 0 10px ${activeColor}`;
+}
+if (typeof currentClockFont !== 'undefined' && currentClockFont) {
+gachaClock.style.fontFamily = currentClockFont;
+}
+}
+checkAndUpdateAutomaticStatus();
 }
 function handleStatusClick() {
 if (currentUser) {
@@ -4502,7 +4586,77 @@ html += `<option value="${m.id}">${m.name} (ID: ${m.id})</option>`;
 });
 selectEl.innerHTML = html;
 }
-function renderAdminMemberPresentView() {
+let remotePersonalDataCache = JSON.parse(localStorage.getItem('nexus_remote_personal_cache')) || {};
+async function fetchRemotePersonalDataForAdmin() {
+if (typeof GAS_WEB_APP_URL === 'undefined' || !GAS_WEB_APP_URL) return remotePersonalDataCache;
+try {
+const res = await fetch(GAS_WEB_APP_URL + "?t=" + new Date().getTime(), {
+method: "GET",
+mode: "cors",
+redirect: "follow"
+});
+if (res.ok) {
+const data = await res.json();
+if (data && data.allPersonalData && typeof data.allPersonalData === 'object') {
+remotePersonalDataCache = { ...remotePersonalDataCache, ...data.allPersonalData };
+localStorage.setItem('nexus_remote_personal_cache', JSON.stringify(remotePersonalDataCache));
+}
+}
+} catch (e) {}
+return remotePersonalDataCache;
+}
+function getMemberGiftsList(targetId) {
+const localGifts = JSON.parse(localStorage.getItem('nexus_gifts_' + targetId)) || [];
+if (localGifts.length > 0) return localGifts;
+const remote = remotePersonalDataCache[targetId];
+if (remote && Array.isArray(remote.userGifts) && remote.userGifts.length > 0) {
+localStorage.setItem('nexus_gifts_' + targetId, JSON.stringify(remote.userGifts));
+return remote.userGifts;
+}
+return localGifts;
+}
+function saveMemberGiftsList(targetId, list) {
+localStorage.setItem('nexus_gifts_' + targetId, JSON.stringify(list));
+if (!remotePersonalDataCache[targetId]) remotePersonalDataCache[targetId] = {};
+remotePersonalDataCache[targetId].userGifts = list;
+localStorage.setItem('nexus_remote_personal_cache', JSON.stringify(remotePersonalDataCache));
+if (typeof syncDataToGas === 'function') {
+syncDataToGas("adminMemberGiftsUpdate");
+}
+}
+function getMemberAlbumList(targetId) {
+const localAlbum = (JSON.parse(localStorage.getItem(getUserAlbumKey(targetId))) || []).filter(i => i && i.url && i.url !== "undefined");
+if (localAlbum.length > 0) return localAlbum;
+const remote = remotePersonalDataCache[targetId];
+if (remote && Array.isArray(remote.userAlbum) && remote.userAlbum.length > 0) {
+const cleaned = remote.userAlbum.filter(i => i && i.url && i.url !== "undefined");
+localStorage.setItem(getUserAlbumKey(targetId), JSON.stringify(cleaned));
+return cleaned;
+}
+return localAlbum;
+}
+function saveMemberAlbumList(targetId, list, slideshowIds = null) {
+localStorage.setItem(getUserAlbumKey(targetId), JSON.stringify(list));
+if (Array.isArray(slideshowIds)) {
+localStorage.setItem(getUserSlideshowKey(targetId), JSON.stringify(slideshowIds));
+}
+if (!remotePersonalDataCache[targetId]) remotePersonalDataCache[targetId] = {};
+remotePersonalDataCache[targetId].userAlbum = list;
+if (Array.isArray(slideshowIds)) {
+remotePersonalDataCache[targetId].userSlideshowIds = slideshowIds;
+}
+localStorage.setItem('nexus_remote_personal_cache', JSON.stringify(remotePersonalDataCache));
+if (currentUser && currentUser.id === targetId) {
+userAlbum = list;
+if (Array.isArray(slideshowIds)) userSlideshowIds = slideshowIds;
+renderAlbum();
+initSlideshow();
+}
+if (typeof syncDataToGas === 'function') {
+syncDataToGas("adminMemberAlbumUpdate");
+}
+}
+async function renderAdminMemberPresentView() {
 const selectEl = document.getElementById('admin-target-present-select');
 const container = document.getElementById('admin-member-present-container');
 if (!selectEl || !container) return;
@@ -4511,7 +4665,8 @@ if (!targetId) {
 container.innerHTML = "";
 return;
 }
-const targetGifts = JSON.parse(localStorage.getItem('nexus_gifts_' + targetId)) || [];
+await fetchRemotePersonalDataForAdmin();
+const targetGifts = getMemberGiftsList(targetId);
 if (targetGifts.length === 0) {
 container.innerHTML = `<div style="color:#888; font-size:0.8rem; padding:8px;">このメンバーのプレゼントBOXにはまだアイテムがありません。</div>`;
 return;
@@ -4519,28 +4674,52 @@ return;
 let html = `<div style="display:flex; flex-direction:column; gap:6px; margin-top:8px;">`;
 targetGifts.forEach((gift, idx) => {
 html += `
-<div style="background:#222; border:1px solid #444; border-radius:8px; padding:8px; display:flex; justify-content:space-between; align-items:center;">
-<div>
-<div style="font-weight:bold; font-size:0.85rem; color:#fff;">🎁 ${gift.title}</div>
+<div style="background:#222; border:1px solid #444; border-radius:8px; padding:8px; display:flex; justify-content:space-between; align-items:center; gap:8px;">
+<div style="display:flex; align-items:center; gap:8px; min-width:0; flex:1;">
+${gift.imgUrl ? `<img src="${gift.imgUrl}" style="width:42px; height:42px; object-fit:cover; border-radius:6px; flex-shrink:0;">` : ''}
+<div style="min-width:0;">
+<div style="font-weight:bold; font-size:0.85rem; color:#fff; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">🎁 ${gift.title}</div>
 <div style="font-size:0.7rem; color:#00f5d4;">💎:+${gift.gem || 0} | 🪙:+${gift.coin || 0}</div>
 </div>
-<button onclick="adminDeleteMemberPresentItem('${targetId}', ${idx})" style="background:#ff334b; color:#fff; border:none; padding:4px 10px; border-radius:4px; font-weight:bold; font-size:0.75rem; cursor:pointer;">削除する</button>
+</div>
+<div style="display:flex; gap:4px; flex-shrink:0;">
+<button type="button" onclick="adminEditMemberPresentItem('${targetId}', ${idx})" style="background:#00f5d4; color:#000; border:none; padding:4px 8px; border-radius:4px; font-weight:bold; font-size:0.75rem; cursor:pointer;">編集</button>
+<button type="button" onclick="adminDeleteMemberPresentItem('${targetId}', ${idx})" style="background:#ff334b; color:#fff; border:none; padding:4px 8px; border-radius:4px; font-weight:bold; font-size:0.75rem; cursor:pointer;">削除</button>
+</div>
 </div>
 `;
 });
 html += `</div>`;
 container.innerHTML = html;
 }
+function adminEditMemberPresentItem(targetId, index) {
+const targetGifts = getMemberGiftsList(targetId);
+const gift = targetGifts[index];
+if (!gift) return;
+const newTitle = prompt("プレゼント名を入力してください:", gift.title || "");
+if (newTitle === null) return;
+const newGem = prompt("💎 ジェム数を入力してください:", gift.gem || 0);
+if (newGem === null) return;
+const newCoin = prompt("🪙 コイン数を入力してください:", gift.coin || 0);
+if (newCoin === null) return;
+gift.title = newTitle.trim() || gift.title;
+gift.gem = Number(newGem) || 0;
+gift.coin = Number(newCoin) || 0;
+targetGifts[index] = gift;
+saveMemberGiftsList(targetId, targetGifts);
+renderAdminMemberPresentView();
+alert("✅ メンバーのプレゼントを更新しました！");
+}
 function adminDeleteMemberPresentItem(targetId, index) {
 if (confirm("このメンバーのプレゼントを削除しますか？")) {
-let targetGifts = JSON.parse(localStorage.getItem('nexus_gifts_' + targetId)) || [];
+const targetGifts = getMemberGiftsList(targetId);
 targetGifts.splice(index, 1);
-localStorage.setItem('nexus_gifts_' + targetId, JSON.stringify(targetGifts));
+saveMemberGiftsList(targetId, targetGifts);
 renderAdminMemberPresentView();
 alert("🗑️ メンバーのプレゼントを削除しました！");
 }
 }
-function renderAdminMemberAlbumView() {
+async function renderAdminMemberAlbumView() {
 const selectEl = document.getElementById('admin-target-album-select');
 const container = document.getElementById('admin-member-album-container');
 if (!selectEl || !container) return;
@@ -4549,32 +4728,57 @@ if (!targetId) {
 container.innerHTML = "";
 return;
 }
-const targetAlbum = JSON.parse(localStorage.getItem(getUserAlbumKey(targetId))) || [];
+await fetchRemotePersonalDataForAdmin();
+const targetAlbum = getMemberAlbumList(targetId);
 if (targetAlbum.length === 0) {
 container.innerHTML = `<div style="color:#888; font-size:0.8rem; padding:8px;">このメンバーのアルバムにはまだ画像がありません。</div>`;
 return;
 }
 let html = `<div style="display:grid; grid-template-columns:repeat(2, 1fr); gap:8px; margin-top:8px;">`;
-targetAlbum.forEach(img => {
+targetAlbum.forEach((img, idx) => {
+const safeId = img.id || `album_${idx}`;
 html += `
 <div style="background:#222; border:1px solid #444; border-radius:8px; overflow:hidden; padding:6px;">
 <img src="${img.url}" style="width:100%; height:90px; object-fit:cover; border-radius:6px; margin-bottom:4px;">
-<div style="font-size:0.75rem; font-weight:bold; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-bottom:4px;">${img.name}</div>
-<button onclick="adminDeleteMemberAlbumItem('${targetId}','${img.id}')" style="width:100%; background:#ff334b; color:#fff; border:none; padding:4px; border-radius:4px; font-weight:bold; font-size:0.7rem; cursor:pointer;">削除する</button>
+<div style="font-size:0.75rem; font-weight:bold; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-bottom:6px;">${img.name}</div>
+<div style="display:flex; gap:4px;">
+<button type="button" onclick="adminEditMemberAlbumItem('${targetId}','${safeId}',${idx})" style="flex:1; background:#00f5d4; color:#000; border:none; padding:4px; border-radius:4px; font-weight:bold; font-size:0.7rem; cursor:pointer;">編集</button>
+<button type="button" onclick="adminDeleteMemberAlbumItem('${targetId}','${safeId}',${idx})" style="flex:1; background:#ff334b; color:#fff; border:none; padding:4px; border-radius:4px; font-weight:bold; font-size:0.7rem; cursor:pointer;">削除</button>
+</div>
 </div>
 `;
 });
 html += `</div>`;
 container.innerHTML = html;
 }
-function adminDeleteMemberAlbumItem(targetId, imgId) {
+function adminEditMemberAlbumItem(targetId, imgId, index) {
+const targetAlbum = getMemberAlbumList(targetId);
+const targetIdx = targetAlbum.findIndex((i, idx) => (i.id || `album_${idx}`) === imgId || idx === index);
+const item = targetAlbum[targetIdx];
+if (!item) return;
+const newName = prompt("画像タイトルを入力してください:", item.name || "");
+if (newName === null) return;
+const newUrl = prompt("画像URLを入力してください:", item.url || "");
+if (newUrl === null) return;
+item.name = newName.trim() || item.name;
+if (newUrl.trim()) item.url = newUrl.trim();
+targetAlbum[targetIdx] = item;
+saveMemberAlbumList(targetId, targetAlbum);
+renderAdminMemberAlbumView();
+alert("✅ メンバーのアルバム画像を更新しました！");
+}
+function adminDeleteMemberAlbumItem(targetId, imgId, index = -1) {
 if (confirm("このメンバーのアルバムから該当のイラストを削除しますか？")) {
-let targetAlbum = JSON.parse(localStorage.getItem(getUserAlbumKey(targetId))) || [];
+let targetAlbum = getMemberAlbumList(targetId);
 let targetSlideshow = JSON.parse(localStorage.getItem(getUserSlideshowKey(targetId))) || [];
-targetAlbum = targetAlbum.filter(i => i.id !== imgId);
+targetAlbum = targetAlbum.filter((i, idx) => {
+const curId = i.id || `album_${idx}`;
+if (imgId && curId === imgId) return false;
+if (index >= 0 && idx === index && !imgId) return false;
+return true;
+});
 targetSlideshow = targetSlideshow.filter(i => i !== imgId);
-localStorage.setItem(getUserAlbumKey(targetId), JSON.stringify(targetAlbum));
-localStorage.setItem(getUserSlideshowKey(targetId), JSON.stringify(targetSlideshow));
+saveMemberAlbumList(targetId, targetAlbum, targetSlideshow);
 renderAdminMemberAlbumView();
 alert("🗑️ メンバーのアルバムから画像を削除しました！");
 }
@@ -4737,128 +4941,122 @@ renderEventScreen();
 alert("🔄 全員の個人Pを 0 にリセットしました！");
 }
 }
-function adminAddGachaIllustration() {
-const rarity = document.getElementById('admin-gacha-rarity').value;
-const selectEl = document.getElementById('admin-gacha-img-select');
-const selectedUrl = selectEl.value;
-const selectedName = selectEl.options[selectEl.selectedIndex].text;
-if (!selectedUrl) {
-alert("追加するイラストを選択してください。");
-return;
+let lineupRarityImagePreview = JSON.parse(localStorage.getItem('nexus_lineup_rarity_img_preview')) || {
+"★6": false,
+"★5": false,
+"★4": false
+};
+function syncLineupRarityCheckboxes() {
+const c6 = document.getElementById('admin-lineup-show-img-6');
+const c5 = document.getElementById('admin-lineup-show-img-5');
+const c4 = document.getElementById('admin-lineup-show-img-4');
+if (c6) c6.checked = Boolean(lineupRarityImagePreview["★6"]);
+if (c5) c5.checked = Boolean(lineupRarityImagePreview["★5"]);
+if (c4) c4.checked = Boolean(lineupRarityImagePreview["★4"]);
 }
-const itemId = 'gacha_item_' + Date.now();
-const newLineupItem = {
+function toggleLineupRarityImagePreview(rarity, checked) {
+lineupRarityImagePreview[rarity] = Boolean(checked);
+localStorage.setItem('nexus_lineup_rarity_img_preview', JSON.stringify(lineupRarityImagePreview));
+renderAdminGachaLineupByRarity();
+}
+function addLineupItemCore(rarity, rawUrl, rawName, autoGiftStar2 = true) {
+if (!rawUrl) return null;
+let directUrl = rawUrl;
+if (directUrl.includes('drive.google.com/file/d/')) {
+const match = directUrl.match(/\/d\/([a-zA-Z0-9_-]+)/);
+if (match && match[1]) {
+directUrl = `https://lh3.googleusercontent.com/d/${match[1]}`;
+}
+}
+const cleanName = (rawName || "イラスト").replace(/^\[★[2-6]\]\s*/, "").trim();
+const itemId = 'gacha_item_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7);
+const newMasterItem = {
 id: itemId,
-url: selectedUrl,
-name: `[${rarity}] ${selectedName}`,
+url: directUrl,
+name: `[${rarity}] ${cleanName}`,
 rarity: rarity
 };
-const star2AutoCheck = document.getElementById('admin-gacha-star2-auto-gift');
-if (rarity === "★2" && star2AutoCheck && star2AutoCheck.checked) {
+if (rarity === "★2" && autoGiftStar2) {
 const autoGift = {
 id: 'star2_auto_' + itemId,
-title: `【★2自動配布】${newLineupItem.name}`,
+title: `【★2自動配布】${newMasterItem.name}`,
 gem: 100,
 coin: 50,
-imgUrl: selectedUrl,
+imgUrl: directUrl,
 active: true,
 date: new Date().toLocaleDateString()
 };
 globalGifts.push(autoGift);
 localStorage.setItem(getGlobalGiftsKey(), JSON.stringify(globalGifts));
 }
-gachaLineupImages.push(newLineupItem);
-localStorage.setItem('nexus_gacha_lineup_images', JSON.stringify(gachaLineupImages));
-renderAdminGachaLineupByRarity();
-renderAdminGiftManageList();
-alert(`🎂 ガチャラインナップに "${newLineupItem.name}" を追加しました！`);
+masterDriveImages.push(newMasterItem);
+localStorage.setItem('nexus_master_gacha_images', JSON.stringify(masterDriveImages));
+if (typeof syncDataToGas === 'function') {
+syncDataToGas("gachaLineupAdd");
 }
-function adminRemoveGachaIllustration(id) {
-gachaLineupImages = gachaLineupImages.filter(item => item.id !== id);
-localStorage.setItem('nexus_gacha_lineup_images', JSON.stringify(gachaLineupImages));
-renderAdminGachaLineupByRarity();
-alert("🗑️ ラインナップから削除しました。");
+return newMasterItem;
 }
-function toggleGiftActive(id) {
-const gift = globalGifts.find(g => g.id === id);
-if (gift) {
-gift.active = !gift.active;
-localStorage.setItem(getGlobalGiftsKey(), JSON.stringify(globalGifts));
-renderAdminGiftManageList();
-updateUIUserStatus();
-}
-}
-function adminDeleteGlobalGift(id) {
-if (confirm("このプレゼント配布項目を完全に削除しますか？")) {
-globalGifts = globalGifts.filter(g => g.id !== id);
-localStorage.setItem(getGlobalGiftsKey(), JSON.stringify(globalGifts));
-renderAdminGiftManageList();
-updateUIUserStatus();
-alert("🗑️ プレゼント項目を削除しました。");
-}
-}
-function renderAdminGiftManageList() {
-const listEl = document.getElementById('admin-gift-manage-list');
-if (!listEl) return;
-globalGifts = JSON.parse(localStorage.getItem(getGlobalGiftsKey())) || [];
-listEl.innerHTML = `<div style="color:#00f5d4; font-weight:bold; margin-bottom:6px;">📦 配布中・管理中のプレゼント (${globalGifts.length}件):</div>`;
-if (globalGifts.length === 0) {
-listEl.innerHTML += `<div style="color:#888;">管理中のプレゼントはありません。</div>`;
+function adminAddGachaIllustration() {
+const rarity = document.getElementById('admin-gacha-rarity').value;
+const selectEl = document.getElementById('admin-gacha-img-select');
+const selectedUrl = selectEl.value;
+const selectedName = selectEl.options[selectEl.selectedIndex] ? selectEl.options[selectEl.selectedIndex].text : "イラスト";
+if (!selectedUrl) {
+alert("追加するイラストを選択してください。");
 return;
 }
-globalGifts.forEach(gift => {
-const isActive = gift.active !== false;
-const row = document.createElement('div');
-row.style.cssText = "display:flex; justify-content:space-between; align-items:center; background:#222; padding:6px 10px; border-radius:6px; margin-bottom:4px;";
-row.innerHTML = `
-<span style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:180px;">${gift.title}</span>
-<div style="display:flex; align-items:center; gap:8px;">
-<button onclick="toggleGiftActive('${gift.id}')" style="background:${isActive ? '#00f5d4' : '#555'}; color:${isActive ? '#000' : '#fff'}; border:none; padding:2px 8px; border-radius:4px; cursor:pointer; font-size:0.75rem;">${isActive ? '配布中(ON)' : '一時停止(OFF)'}</button>
-<button onclick="adminDeleteGlobalGift('${gift.id}')" style="background:#ff334b; color:#fff; border:none; padding:2px 8px; border-radius:4px; cursor:pointer; font-size:0.75rem;">削除</button>
-</div>
-`;
-listEl.appendChild(row);
-});
+const star2AutoCheck = document.getElementById('admin-gacha-star2-auto-gift');
+const autoGift = !(rarity === "★2" && star2AutoCheck && !star2AutoCheck.checked);
+const added = addLineupItemCore(rarity, selectedUrl, selectedName, autoGift);
+if (!added) return;
+renderAdminGachaLineupByRarity();
+renderAdminGiftManageList();
+alert(`🎂 ガチャラインナップに "${added.name}" を追加しました！`);
 }
-function renderAdminGiftTargetCheckboxes() {
-const container = document.getElementById('admin-gift-target-checkboxes');
-if (!container) return;
-let html = `
-<label style="display:flex; align-items:center; gap:6px; margin-bottom:4px; cursor:pointer; color:#00f5d4; font-weight:bold;">
-<input type="checkbox" id="gift-target-all" onchange="toggleAllGiftTargets(this)"> 🌐 全メンバー一斉送信
-</label>
-<hr style="border:0; border-top:1px solid #444; margin:4px 0;">
-`;
-memberDatabase.forEach(m => {
-html += `
-<label style="display:flex; align-items:center; gap:6px; margin-bottom:2px; cursor:pointer;">
-<input type="checkbox" class="gift-target-chk" value="${m.id}"> ${m.name} (${m.id})
-</label>
-`;
+function adminRemoveGachaIllustration(id, encodedUrl = "", encodedName = "") {
+const targetUrl = encodedUrl ? decodeURIComponent(encodedUrl) : "";
+const targetName = encodedName ? decodeURIComponent(encodedName) : "";
+const beforeLen = masterDriveImages.length;
+masterDriveImages = masterDriveImages.filter((item, idx) => {
+const itemId = item.id || `idx_${idx}`;
+if (id && itemId === id) return false;
+if (targetUrl && item.url === targetUrl && (!targetName || item.name === targetName)) return false;
+return true;
 });
-container.innerHTML = html;
+if (masterDriveImages.length === beforeLen && id) {
+masterDriveImages = masterDriveImages.filter(item => String(item.id || '') !== String(id));
 }
-function toggleAllGiftTargets(masterChk) {
-const chks = document.querySelectorAll('.gift-target-chk');
-chks.forEach(chk => chk.checked = masterChk.checked);
+localStorage.setItem('nexus_master_gacha_images', JSON.stringify(masterDriveImages));
+renderAdminGachaLineupByRarity();
+if (typeof syncDataToGas === 'function') {
+syncDataToGas("gachaLineupRemove");
+}
+alert("🗑️ ラインナップから削除しました。");
 }
 function renderAdminGachaLineupByRarity() {
 const container = document.getElementById('admin-gacha-lineup-by-rarity');
 if (!container) return;
+syncLineupRarityCheckboxes();
 container.innerHTML = `<div style="color:#00f5d4; font-weight:bold; margin-bottom:8px;">📊 レアリティ別ガチャラインナップ管理 (★2含む):</div>`;
 const rarities = ["★6", "★5", "★4", "★3", "★2"];
 rarities.forEach(rar => {
-const items = masterDriveImages.filter(i => (i.rarity === rar) || (!i.rarity && i.name.includes(rar)));
+const items = masterDriveImages.filter(i => i && i.url && ((i.rarity === rar) || (!i.rarity && i.name && i.name.includes(rar))));
+const showImg = (rar === "★6" || rar === "★5" || rar === "★4") && Boolean(lineupRarityImagePreview[rar]);
 let html = `<div style="background:#222; padding:8px; border-radius:6px; margin-bottom:6px;">`;
-html += `<div style="color:#ffee00; font-weight:bold; border-bottom:1px solid #444; padding-bottom:2px; margin-bottom:4px;">${rar} (${items.length}件)</div>`;
-
+html += `<div style="color:#ffee00; font-weight:bold; border-bottom:1px solid #444; padding-bottom:2px; margin-bottom:4px;">${rar} (${items.length}件) ${showImg ? '<span style="color:#00f5d4; font-size:0.7rem;">[絵表示ON]</span>' : ''}</div>`;
 if (items.length === 0) {
 html += `<div style="color:#888; font-size:0.75rem;">アイテムなし</div>`;
 } else {
-items.forEach(item => {
-html += `<div style="display:flex; justify-content:space-between; align-items:center; padding:4px 0; border-bottom:1px dashed #333;">
-<span style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:180px;">${item.name}</span>
-<button onclick="adminRemoveGachaIllustration('${item.id}')" style="background:#ff334b; color:#fff; border:none; padding:2px 6px; border-radius:4px; cursor:pointer; font-size:0.7rem;">削除</button>
+items.forEach((item, idx) => {
+const safeId = item.id || `${rar}_${idx}`;
+const encUrl = encodeURIComponent(item.url || "");
+const encName = encodeURIComponent(item.name || "");
+html += `<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:5px 0; border-bottom:1px dashed #333;">
+<div style="display:flex; align-items:center; gap:8px; min-width:0; flex:1;">
+${showImg ? `<img src="${item.url}" alt="${item.name}" style="width:44px; height:44px; object-fit:cover; border-radius:6px; border:1px solid #555; flex-shrink:0;">` : ''}
+<span style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${item.name}</span>
+</div>
+<button type="button" onclick="adminRemoveGachaIllustration('${safeId}','${encUrl}','${encName}')" style="background:#ff334b; color:#fff; border:none; padding:3px 8px; border-radius:4px; cursor:pointer; font-size:0.7rem; flex-shrink:0;">削除</button>
 </div>`;
 });
 }
@@ -5236,7 +5434,9 @@ function executeGachaPityExchange(poolIndex) {
 }
 // 🎲 レアリティ＆ラインナップ画像抽選ロジック
 function rollSingleGacha(type) {
-    const rates = GACHA_RATES[type] || { "★6": 0.4, "★5": 6.6, "★4": 23, "★3": 30, "★2": 40 };
+    const rates = (currentGachaConfig && currentGachaConfig.type === type)
+        ? getEffectiveGachaRates(currentGachaConfig)
+        : (GACHA_RATES[type] || { "★6": 0.4, "★5": 6.6, "★4": 23, "★3": 30, "★2": 40 });
     const rand = Math.random() * 100;
 
     let cum = 0;
@@ -5850,7 +6050,7 @@ window.addEventListener('DOMContentLoaded', () => {
 });
 function updateClock() {
 const now = new Date();
-const h = String(now.getHours()).padStart(2, '0');
+const h = String(now.getHours()).padStart(2, '0ー');
 const m = String(now.getMinutes()).padStart(2, '0');
 const s = String(now.getSeconds()).padStart(2, '0');
 const timeStr = `${h}:${m}:${s}`;
@@ -6074,7 +6274,7 @@ if (confirm("アプリを再起動しますか？")) {
 window.location.reload();
 }
 }
-async function saveUserNameChange() {
+function saveUserNameChange() {
 const newName = document.getElementById('settings-name-input').value.trim();
 if (!newName) {
 alert("有効な名前を入力してください。");
@@ -6082,10 +6282,12 @@ return;
 }
 if (currentUser) {
 currentUser.name = newName;
-const dbMember = memberDatabase.find(m => m.id === currentUser.id);
-if (dbMember) dbMember.name = newName;
+const memberItem = memberDatabase.find(m => m.id === currentUser.id);
+if (memberItem) {
+memberItem.name = newName;
+saveMemberDb();
+}
 localStorage.setItem('nexus_current_user', JSON.stringify(currentUser));
-await saveMemberDb();
 updateUIUserStatus();
 alert(`✏️ 名前を「${newName}」に変更しました！`);
 }
