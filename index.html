@@ -1902,11 +1902,7 @@ renderGachaScreen();
 function toggleGachaRateModal() {
     const modal = document.getElementById('gacha-rate-popup-modal');
     if (!modal) return;
-    if (modal.style.display === 'flex') {
-        modal.style.display = 'none';
-    } else {
-        modal.style.display = 'flex';
-    }
+    modal.style.display = (modal.style.display === 'flex') ? 'none' : 'flex';
 }
 
 function forceStopMinigamesOnEnd() {
@@ -3065,9 +3061,7 @@ async function renderAdminGasDataView() {
     const container = document.getElementById('admin-gas-fetched-data-container');
     if (!container) return;
     container.innerHTML = `<span style="color:#00f5d4;">🔄 GASから最新データを取得中...</span>`;
-    
     await fetchGasAppContent();
-    
     let html = `<div style="margin-bottom:8px; color:#ffee00; font-weight:bold;">🖼️ 取得済みドライブ画像 (${masterDriveImages.length}件)</div>`;
     if (masterDriveImages.length === 0) {
         html += `<div style="color:#888; margin-bottom:10px;">画像データがありません</div>`;
@@ -3078,18 +3072,16 @@ async function renderAdminGasDataView() {
         });
         html += `</div>`;
     }
-    
     html += `<div style="margin-bottom:8px; color:#00f5d4; font-weight:bold;">🎵 取得済みYouTube楽曲 (${dynamicSongsList.length}件)</div>`;
     if (dynamicSongsList.length === 0) {
         html += `<div style="color:#888;">楽曲データがありません（デフォルトリスト使用中）</div>`;
     } else {
         html += `<div style="display:flex; flex-direction:column; gap:4px;">`;
-               dynamicSongsList.forEach(song => {
+        dynamicSongsList.forEach(song => {
             html += `<div style="background:#181818; padding:4px 8px; border-radius:4px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">・${song.title} (${song.youtubeId})</div>`;
         });
         html += `</div>`;
     }
-    
     container.innerHTML = html;
 }
 
@@ -3161,7 +3153,7 @@ row.innerHTML = `
 <div style="display:flex; align-items:center; gap:8px;">
 ${imgRender}
 <span style="font-weight:bold; color:#fff;">${item.name}</span>
-<span style="color:#00f5d4; font-size:0.75rem;">💎 ${item.cost.toLocaleString()}</span>
+<span style="color:#00f5d4; font-size:0.75rem;">💎 ${Number(item.cost || 0).toLocaleString()}</span>
 </div>
 <button onclick="adminDeleteShopItem('${item.id}')" style="background:#ff334b; color:#fff; border:none; padding:3px 8px; border-radius:4px; cursor:pointer; font-size:0.75rem;">削除</button>
 `;
@@ -3183,7 +3175,7 @@ function renderAdminShopHistoryList() {
             <div>
                 <div style="font-size:0.7rem; color:#888;">🕒 ${h.date}</div>
                 <div style="font-weight:bold; color:#fff;">👤 ${h.userName} <span style="font-size:0.7rem; color:#aaa;">(${h.userId})</span></div>
-                <div style="font-size:0.8rem; color:#ffee00;">🎁 ${h.itemName} <span style="color:#00f5d4;">(💎 ${Number(h.cost).toLocaleString()})</span></div>
+                <div style="font-size:0.8rem; color:#ffee00;">🎁 ${h.itemName} <span style="color:#00f5d4;">(💎 ${Number(h.cost || 0).toLocaleString()})</span></div>
             </div>
             <button onclick="adminDeleteShopHistoryItem(${idx})" style="background:#ff334b; color:#fff; border:none; padding:3px 8px; border-radius:4px; cursor:pointer; font-size:0.7rem;">削除</button>
         </div>
@@ -3303,10 +3295,12 @@ function setupAdminManageScreen() {
     populateAdminSelects();
     populateAdminEventSwitcher();
     populateAdminGachaSwitcher();
-    document.getElementById('admin-login-lock-toggle').checked = isLoginLocked;
-    document.getElementById('admin-ranking-lock-toggle').checked = rankingLocked;
+    const loginLockEl = document.getElementById('admin-login-lock-toggle');
+    if (loginLockEl) loginLockEl.checked = Boolean(isLoginLocked);
+    const rankingLockEl = document.getElementById('admin-ranking-lock-toggle');
+    if (rankingLockEl) rankingLockEl.checked = Boolean(rankingLocked);
     const gasUrlInput = document.getElementById('admin-gas-url-input');
-    if (gasUrlInput) gasUrlInput.value = GAS_WEB_APP_URL;
+    if (gasUrlInput) gasUrlInput.value = GAS_WEB_APP_URL || "";
     loadCurrentEventToAdminForm();
     loadCurrentGachaToAdminForm();
 }
@@ -6500,26 +6494,6 @@ function playDefaultSongOnLogin() {
     localStorage.setItem('nexus_bgm_index', 0);
     playBgmByIndex(0, true);
 }
-// 1. ガチャ排出率モーダルの開閉
-function toggleGachaRateModal() {
-    const modal = document.getElementById('gacha-rate-popup-modal');
-    if (!modal) return;
-    modal.style.display = (modal.style.display === 'flex') ? 'none' : 'flex';
-}
-
-// 2. 管理画面のGAS同期データ表示
-function renderAdminGasDataView() {
-    const container = document.getElementById('admin-gas-fetched-data-container');
-    if (!container) return;
-    container.innerHTML = `
-        <div style="color:#00f5d4; font-weight:bold; margin-bottom:4px;">🖼️ ドライブ画像: ${masterDriveImages.length}件</div>
-        <div style="color:#ffee00; font-weight:bold; margin-bottom:6px;">🎵 YouTube楽曲: ${dynamicSongsList.length}件</div>
-        <div style="font-size:0.75rem; color:#ccc;">
-            ${masterDriveImages.map(img => `・${img.name}`).join('<br>') || '画像データなし'}
-        </div>
-    `;
-}
-
 
 // ==========================================================
 // 🛠️ 修正・追加分: 全画面の閉じる処理 & 管理画面の保存処理
@@ -6539,22 +6513,20 @@ async function switchNav(name) {
 }
 
 async function saveManageSettings() {
-    adminSaveEventConfig();
-    adminSaveGachaConfig();
+    if (currentEvent) adminSaveEventConfig();
+    if (currentGachaConfig) adminSaveGachaConfig();
     localStorage.setItem('nexus_member_db', JSON.stringify(memberDatabase));
     localStorage.setItem('nexus_shop_items', JSON.stringify(shopItemsList));
     localStorage.setItem('nexus_master_gacha_images', JSON.stringify(masterDriveImages));
     localStorage.setItem(getGlobalNoticesKey(), JSON.stringify(globalNotices));
     localStorage.setItem(getGlobalGiftsKey(), JSON.stringify(globalGifts));
     localStorage.setItem(getTitleBgKey(), JSON.stringify(titleBgImages));
-
     if (typeof GAS_WEB_APP_URL !== 'undefined' && GAS_WEB_APP_URL) {
         await syncAllDataWithGas("saveSettings", false);
         alert("💾 管理画面の設定をすべて保存し、スプレッドシートへデータを送信しました！");
     } else {
         alert("💾 管理画面の設定を保存しました！");
     }
-
     const target = document.getElementById('screen-manage');
     if (target) target.classList.remove('active');
     reloadUserData();
