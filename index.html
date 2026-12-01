@@ -330,8 +330,10 @@ width: 44px; height: 44px; background: #fff; border-radius: 50%;
 display: flex; align-items: center; justify-content: center; font-size: 1.4rem; margin-bottom: 5px; box-shadow: 0 3px 6px rgba(0,0,0,0.3);
 }
 .sub-screen {
-position: absolute; top: 0; left: 0; width: 100%; height: 100%;
-background: #121212; z-index: 100; display: none; flex-direction: column; padding: 15px; box-sizing: border-box; overflow-y: auto;
+position: fixed; top: 0; left: 0; width: 100vw; height: 100dvh;
+background: #121212; z-index: 100; display: none; flex-direction: column;
+padding: 15px 15px calc(84px + env(safe-area-inset-bottom, 0px)) 15px;
+box-sizing: border-box; overflow-y: auto; -webkit-overflow-scrolling: touch;
 }
 .sub-screen.active { display: flex; }
 .sub-header { display: flex; justify-content: space-between; align-items: center; padding-bottom: 10px; border-bottom: 1px solid #333; margin-bottom: 15px; flex-shrink: 0; }
@@ -1369,9 +1371,25 @@ function showSyncLoader() {
     const loader = document.getElementById('sync-loading-spinner');
     if (loader) loader.classList.add('active');
 }
+let syncLoaderSafetyTimer = null;
+function showSyncLoader() {
+    activeSyncCount++;
+    const loader = document.getElementById('sync-loading-spinner');
+    if (loader) loader.classList.add('active');
+    if (syncLoaderSafetyTimer) clearTimeout(syncLoaderSafetyTimer);
+    syncLoaderSafetyTimer = setTimeout(() => {
+        activeSyncCount = 0;
+        const el = document.getElementById('sync-loading-spinner');
+        if (el) el.classList.remove('active');
+    }, 8000);
+}
 function hideSyncLoader() {
     activeSyncCount = Math.max(0, activeSyncCount - 1);
     if (activeSyncCount === 0) {
+        if (syncLoaderSafetyTimer) {
+            clearTimeout(syncLoaderSafetyTimer);
+            syncLoaderSafetyTimer = null;
+        }
         const loader = document.getElementById('sync-loading-spinner');
         if (loader) loader.classList.remove('active');
     }
@@ -3926,9 +3944,7 @@ function renderGachaScreen() {
     const now = new Date();
     const timeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:${String(now.getSeconds()).padStart(2, '0')}`;
     
-    const clockColor = (typeof clockFontColor !== 'undefined' && clockFontColor) ? clockFontColor : 
-                       ((typeof homeClockColor !== 'undefined' && homeClockColor) ? homeClockColor : '#00aaff');
-    const clockFont = (typeof currentClockFont !== 'undefined' && currentClockFont) ? currentClockFont : "'Shippori Mincho', serif";
+    const savedClockClass = localStorage.getItem('nexus_clock_color') || 'c-red';
 
     const pityUiHtml = pityEnabled ? `
         <div onclick="openGachaPityExchangeModal()" style="background: rgba(15,15,15,0.88); border: 1px solid ${isPityReached ? '#ffee00' : '#00f5d4'}; border-radius: 10px; padding: 6px 8px; cursor: pointer; box-shadow: ${isPityReached ? '0 0 12px rgba(255,238,0,0.8)' : '0 2px 8px rgba(0,0,0,0.6)'};">
@@ -3960,8 +3976,8 @@ function renderGachaScreen() {
             </div>
             
             <div style="display: flex; flex-direction: column; align-items: flex-end; gap: 2px;">
-                <span style="font-size: 0.7rem; color: #ccc; text-shadow: 1px 1px 2px #000; font-family: ${clockFont};">現在時刻</span>
-                <div id="gacha-live-clock" style="color: ${clockColor}; font-size: 1.6rem; font-weight: bold; font-family: ${clockFont}; text-shadow: 0 0 10px ${clockColor}; font-variant-numeric: tabular-nums; line-height: 1.1;">${timeStr}</div>
+                <div class="clock-title">現在時刻</div>
+<div id="gacha-live-clock" class="clock-time ${savedClockClass}" style="font-size: 1.5rem; line-height: 1.1;">${timeStr}</div>
                 <button onclick="toggleGachaRateModal()" style="background: rgba(0,0,0,0.5); border: 1px solid rgba(255,255,255,0.3); color: #fff; font-size: 1.1rem; width: 28px; height: 28px; border-radius: 50%; cursor: pointer; display: flex; align-items: center; justify-content: center; margin-top: 4px;">︙</button>
             </div>
         </div>
@@ -4040,27 +4056,27 @@ function renderGachaScreen() {
     }
 }
 
-// リアルタイム時計（ホーム・イベント画面と完全に同一の共通処理）
-if (window.gachaClockInterval) clearInterval(window.gachaClockInterval);
-window.gachaClockInterval = setInterval(() => {
-    const clockEl = document.getElementById('gacha-live-clock');
-    if (clockEl) {
-        const now = new Date();
-        clockEl.innerText = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:${String(now.getSeconds()).padStart(2, '0')}`;
-        
-        // 共通設定カラー・フォントの随時反映
-        const activeColor = (typeof clockFontColor !== 'undefined' && clockFontColor) ? clockFontColor : 
-                            ((typeof homeClockColor !== 'undefined' && homeClockColor) ? homeClockColor : null);
-        if (activeColor) {
-            clockEl.style.color = activeColor;
-            clockEl.style.textShadow = `0 0 10px ${activeColor}`;
-        }
-        const activeFont = (typeof currentClockFont !== 'undefined' && currentClockFont) ? currentClockFont : null;
-        if (activeFont) {
-            clockEl.style.fontFamily = activeFont;
-        }
-    }
-}, 1000);
+function updateClock() {
+    const now = new Date();
+    const h = String(now.getHours()).padStart(2, '0');
+    const m = String(now.getMinutes()).padStart(2, '0');
+    const s = String(now.getSeconds()).padStart(2, '0');
+    const timeStr = `${h}:${m}:${s}`;
+
+    const rClock = document.getElementById('real-clock');
+    if (rClock) rClock.innerText = timeStr;
+
+    const titleClock = document.getElementById('title-clock');
+    if (titleClock) titleClock.innerText = timeStr;
+
+    const eventClock = document.getElementById('event-clock');
+    if (eventClock) eventClock.innerText = timeStr;
+
+    const gachaClock = document.getElementById('gacha-live-clock');
+    if (gachaClock) gachaClock.innerText = timeStr;
+
+    checkAndUpdateAutomaticStatus();
+}
 function handleStatusClick() {
 if (currentUser) {
 if (confirm("ログアウトしますか？")) {
@@ -4409,7 +4425,7 @@ async function closeManageScreen() {
         localStorage.setItem('nexus_is_admin', 'false');
     }
 }
-function submitUserReport() {
+async function submitUserReport() {
 const category = document.getElementById('user-report-category').value;
 const content = document.getElementById('user-report-content').value.trim();
 if (!content) {
@@ -4427,6 +4443,9 @@ date: new Date().toLocaleString()
 globalReports = JSON.parse(localStorage.getItem(getGlobalReportsKey())) || [];
 globalReports.unshift(reportObj);
 localStorage.setItem(getGlobalReportsKey(), JSON.stringify(globalReports));
+if (typeof syncDataToGas === 'function') {
+await syncDataToGas("userReport");
+}
 document.getElementById('user-report-content').value = "";
 alert("📤 管理者へ報告を送信しました。ご協力ありがとうございます！");
 closeScreen('report');
@@ -4728,7 +4747,7 @@ alert("追加するイラストを選択してください。");
 return;
 }
 const itemId = 'gacha_item_' + Date.now();
-const newMasterItem = {
+const newLineupItem = {
 id: itemId,
 url: selectedUrl,
 name: `[${rarity}] ${selectedName}`,
@@ -4738,7 +4757,7 @@ const star2AutoCheck = document.getElementById('admin-gacha-star2-auto-gift');
 if (rarity === "★2" && star2AutoCheck && star2AutoCheck.checked) {
 const autoGift = {
 id: 'star2_auto_' + itemId,
-title: `【★2自動配布】${newMasterItem.name}`,
+title: `【★2自動配布】${newLineupItem.name}`,
 gem: 100,
 coin: 50,
 imgUrl: selectedUrl,
@@ -4748,15 +4767,15 @@ date: new Date().toLocaleDateString()
 globalGifts.push(autoGift);
 localStorage.setItem(getGlobalGiftsKey(), JSON.stringify(globalGifts));
 }
-masterDriveImages.push(newMasterItem);
-localStorage.setItem('nexus_master_gacha_images', JSON.stringify(masterDriveImages));
+gachaLineupImages.push(newLineupItem);
+localStorage.setItem('nexus_gacha_lineup_images', JSON.stringify(gachaLineupImages));
 renderAdminGachaLineupByRarity();
 renderAdminGiftManageList();
-alert(`🎂 ガチャラインナップに "${newMasterItem.name}" を追加しました！`);
+alert(`🎂 ガチャラインナップに "${newLineupItem.name}" を追加しました！`);
 }
 function adminRemoveGachaIllustration(id) {
-masterDriveImages = masterDriveImages.filter(item => item.id !== id);
-localStorage.setItem('nexus_master_gacha_images', JSON.stringify(masterDriveImages));
+gachaLineupImages = gachaLineupImages.filter(item => item.id !== id);
+localStorage.setItem('nexus_gacha_lineup_images', JSON.stringify(gachaLineupImages));
 renderAdminGachaLineupByRarity();
 alert("🗑️ ラインナップから削除しました。");
 }
@@ -4980,14 +4999,15 @@ async function fetchDriveMasterData() {
                     }
                 }
                 
-                const normalizedItem = { ...item, url: directUrl };
-                if (!masterDriveImages.some(existing => existing.url === normalizedItem.url)) {
-                    const rarity = normalizedItem.name && normalizedItem.name.includes("★6") ? "★6" : 
-                                   normalizedItem.name && normalizedItem.name.includes("★5") ? "★5" : 
-                                   normalizedItem.name && normalizedItem.name.includes("★4") ? "★4" : 
-                                   normalizedItem.name && normalizedItem.name.includes("★3") ? "★3" : "★2";
-                    masterDriveImages.push({ ...normalizedItem, rarity: rarity });
-                }
+                let gachaLineupImages = JSON.parse(localStorage.getItem('nexus_gacha_lineup_images')) || [];
+                    const normalizedItem = { ...img, url: directUrl };
+                    if (!masterDriveImages.some(existing => existing.url === normalizedItem.url)) {
+                        const rarity = normalizedItem.name && normalizedItem.name.includes("★6") ? "★6" : 
+                                       normalizedItem.name && normalizedItem.name.includes("★5") ? "★5" : 
+                                       normalizedItem.name && normalizedItem.name.includes("★4") ? "★4" : 
+                                       normalizedItem.name && normalizedItem.name.includes("★3") ? "★3" : "★2";
+                        masterDriveImages.push({ ...normalizedItem, rarity: rarity });
+                    }
             }
         });
         
@@ -5480,10 +5500,7 @@ function saveGachaResultsToAlbum(results) {
                 name: item.name || `${item.rarity} イラスト`,
                 url: item.url
             });
-            // スライドショーが7枚未満なら自動でスライドショーにも登録
-            if (userSlideshowIds.length < 7 && !userSlideshowIds.includes(newId)) {
-                userSlideshowIds.push(newId);
-            }
+            // ガチャ獲得時はアルバム保存のみ行い、スライドショーへは勝手に登録しない（任意ON/OFF）
             addedCount++;
         }
     });
@@ -5773,30 +5790,53 @@ card.innerHTML = `
 <div class="album-img-box"><img src="${img.url}" alt="${img.name}"></div>
 <div class="album-card-info">
 <div style="font-weight:bold; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${img.name}</div>
-<div style="font-size:0.7rem; color:${isInSlideshow ? '#00f5d4' : '#888'};">${isInSlideshow ? '✓ スライド中' : 'タップしてスライド登録'}</div>
+<div style="font-size:0.7rem; color:${isInSlideshow ? '#00f5d4' : '#888'};">${isInSlideshow ? '✓ スライドON（タップで解除）' : 'タップでスライドON / 長押し保存'}</div>
 </div>
 `;
-card.onclick = () => toggleSlideshow(img.id);
+let pressTimer = null;
+let isLongPressed = false;
+const startPress = () => {
+isLongPressed = false;
+pressTimer = setTimeout(() => {
+isLongPressed = true;
+const safeName = (img.name || 'album_image').replace(/[\\/:*?"<>|]/g, '_');
+downloadAlbumImage(img.url, safeName);
+}, 3000);
+};
+const cancelPress = () => {
+if (pressTimer) {
+clearTimeout(pressTimer);
+pressTimer = null;
+}
+};
+card.onmousedown = startPress;
+card.onmouseup = cancelPress;
+card.onmouseleave = cancelPress;
+card.ontouchstart = startPress;
+card.ontouchend = cancelPress;
+card.ontouchcancel = cancelPress;
+card.onclick = () => {
+if (isLongPressed) {
+isLongPressed = false;
+return;
+}
+toggleSlideshow(img.id);
+};
 grid.appendChild(card);
 });
 }
 function toggleSlideshow(id) {
 if (userSlideshowIds.includes(id)) {
-if (userSlideshowIds.length <= 1) {
-alert('スライドショーには最低1枚の画像が必要です。');
-return;
-}
 userSlideshowIds = userSlideshowIds.filter(i => i !== id);
 } else {
-if (userSlideshowIds.length >= 7) {
-alert('ホームスライドショーに登録できるのは最大7枚までです。');
-return;
-}
 userSlideshowIds.push(id);
 }
 saveUserAlbumData();
 renderAlbum();
 initSlideshow();
+if (typeof syncDataToGas === 'function') {
+syncDataToGas("slideshowToggle");
+}
 }
 window.addEventListener('DOMContentLoaded', () => { 
     reloadUserData(); 
@@ -6034,7 +6074,7 @@ if (confirm("アプリを再起動しますか？")) {
 window.location.reload();
 }
 }
-function saveUserNameChange() {
+async function saveUserNameChange() {
 const newName = document.getElementById('settings-name-input').value.trim();
 if (!newName) {
 alert("有効な名前を入力してください。");
@@ -6042,7 +6082,10 @@ return;
 }
 if (currentUser) {
 currentUser.name = newName;
+const dbMember = memberDatabase.find(m => m.id === currentUser.id);
+if (dbMember) dbMember.name = newName;
 localStorage.setItem('nexus_current_user', JSON.stringify(currentUser));
+await saveMemberDb();
 updateUIUserStatus();
 alert(`✏️ 名前を「${newName}」に変更しました！`);
 }
@@ -6318,8 +6361,3 @@ setTimeout(initDynamicPlaylist, 500);
 </script>
 </body>
 </html>
-
-
-
-
-
