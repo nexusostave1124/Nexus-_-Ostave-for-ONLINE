@@ -1288,9 +1288,12 @@ padding: 30px 20px; text-align: center; z-index: 20; width: 85%; max-width: 320p
 <h4>🎁 プレゼント・一斉送信管理</h4>
 <label style="font-size:0.8rem; color:#aaa;">送信先（複数選択）：</label>
 <div id="admin-gift-target-checkboxes" style="background:#222; padding:8px; border-radius:6px; max-height:120px; overflow-y:auto; margin-bottom:10px; font-size:0.8rem;"></div>
+<label style="font-size:0.8rem; color:#aaa;">プレゼント名：</label>
 <input type="text" id="admin-gift-title" class="admin-input" placeholder="記念報酬">
-<input type="number" id="admin-gift-gem" class="admin-input" value="1000">
-<input type="number" id="admin-gift-coin" class="admin-input" value="500">
+<label style="font-size:0.8rem; color:#aaa;">配布💎ジェム数：</label>
+<input type="number" id="admin-gift-gem" class="admin-input" value="1000" placeholder="1000">
+<label style="font-size:0.8rem; color:#aaa;">配布🪙コイン数：</label>
+<input type="number" id="admin-gift-coin" class="admin-input" value="500" placeholder="500">
 <label style="font-size:0.8rem; color:#aaa;">添付イラスト（Googleドライブ選択）：</label>
 <select id="admin-gift-img-select" class="admin-input"><option value="">(イラストなし)</option></select>
 <button class="admin-btn" onclick="adminSendGift()">📤 プレゼントを送信する</button>
@@ -1855,8 +1858,20 @@ let viewedStatusMap = JSON.parse(localStorage.getItem(viewedStatusKey)) || { pre
 
 function checkExclamationMarks() {
 const combinedGifts = getCombinedUserGifts();
-const hasNewPresent = combinedGifts.length > 0 && !viewedStatusMap.present;
 const activeNotices = globalNotices.filter(n => n.active !== false);
+
+const badgePresent = document.getElementById('badge-present');
+if (badgePresent) {
+badgePresent.innerText = combinedGifts.length;
+badgePresent.style.display = combinedGifts.length > 0 ? 'inline-block' : 'none';
+}
+const badgeNotice = document.getElementById('badge-notice');
+if (badgeNotice) {
+badgeNotice.innerText = activeNotices.length;
+badgeNotice.style.display = activeNotices.length > 0 ? 'inline-block' : 'none';
+}
+
+const hasNewPresent = combinedGifts.length > 0 && !viewedStatusMap.present;
 const hasNewNotice = activeNotices.length > 0 && !viewedStatusMap.notice;
 const hasNewAlbum = userAlbum.length > 0 && !viewedStatusMap.album;
 const hasNewHistory = eventHistory.length > 0 && !viewedStatusMap.history;
@@ -3749,9 +3764,15 @@ function loadCurrentGachaToAdminForm() {
     if (document.getElementById('admin-gacha-pity-enabled')) {
         document.getElementById('admin-gacha-pity-enabled').checked = currentGachaConfig.pityEnabled === true;
     }
-    if (document.getElementById('admin-gacha-pity-max')) {
+       if (document.getElementById('admin-gacha-pity-max')) {
         document.getElementById('admin-gacha-pity-max').value = currentGachaConfig.pityMax || 200;
     }
+    const effRates = getEffectiveGachaRates(currentGachaConfig);
+    if (document.getElementById('admin-gacha-rate-6')) document.getElementById('admin-gacha-rate-6').value = effRates["★6"] ?? 0;
+    if (document.getElementById('admin-gacha-rate-5')) document.getElementById('admin-gacha-rate-5').value = effRates["★5"] ?? 0;
+    if (document.getElementById('admin-gacha-rate-4')) document.getElementById('admin-gacha-rate-4').value = effRates["★4"] ?? 0;
+    if (document.getElementById('admin-gacha-rate-3')) document.getElementById('admin-gacha-rate-3').value = effRates["★3"] ?? 0;
+    if (document.getElementById('admin-gacha-rate-2')) document.getElementById('admin-gacha-rate-2').value = effRates["★2"] ?? 0;
     renderAdminGachaBgList();
 }
 function adminSaveGachaConfig() {
@@ -3780,6 +3801,15 @@ function adminSaveGachaConfig() {
     }
     if (document.getElementById('admin-gacha-pity-max')) {
         currentGachaConfig.pityMax = Number(document.getElementById('admin-gacha-pity-max').value) || 200;
+    }
+    if (document.getElementById('admin-gacha-rate-6')) {
+        currentGachaConfig.customRates = {
+            "★6": Number(document.getElementById('admin-gacha-rate-6').value) || 0,
+            "★5": Number(document.getElementById('admin-gacha-rate-5').value) || 0,
+            "★4": Number(document.getElementById('admin-gacha-rate-4').value) || 0,
+            "★3": Number(document.getElementById('admin-gacha-rate-3').value) || 0,
+            "★2": Number(document.getElementById('admin-gacha-rate-2').value) || 0
+        };
     }
     const singleVal = document.getElementById('admin-gacha-cost-single').value;
     const multiVal = document.getElementById('admin-gacha-cost-multi').value;
@@ -3945,20 +3975,20 @@ function renderGachaScreen() {
         </div>`;
         return;
     }
-    const rates = GACHA_RATES[currentGachaConfig.type] || { "★6": 0, "★5": 0, "★4": 0, "★3": 0, "★2": 100 };
+       const rates = getEffectiveGachaRates(currentGachaConfig);
     const costSingle = (currentGachaConfig.costSingle !== undefined) ? Number(currentGachaConfig.costSingle) : 300;
     const costMulti = (currentGachaConfig.costMulti !== undefined) ? Number(currentGachaConfig.costMulti) : 3000;
+    const allowSingle = currentGachaConfig.allowSingle !== false;
+    const allowMulti = currentGachaConfig.allowMulti !== false;
     
     const userGem = currentUser ? Number(currentUser.gem || 0).toLocaleString() : "0";
     const userIconSrc = userAvatarUrl || "https://picsum.photos/id/1069/100/100";
-
     // 🎯 天井システム計算
     const pityEnabled = currentGachaConfig.pityEnabled === true;
     const pityMax = Number(currentGachaConfig.pityMax) || 200;
     const currentPulls = getUserGachaCount(currentGachaConfig.id);
     const isPityReached = pityEnabled && currentPulls >= pityMax;
     const pityPercent = Math.min(100, Math.round((currentPulls / pityMax) * 100));
-
     let slideBanners = [];
     if (Array.isArray(currentGachaConfig.banners) && currentGachaConfig.banners.length > 0) {
         slideBanners = currentGachaConfig.banners
@@ -3976,23 +4006,10 @@ function renderGachaScreen() {
     const timeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:${String(now.getSeconds()).padStart(2, '0')}`;
     
     const savedClockClass = localStorage.getItem('nexus_clock_color') || 'c-red';
-    const clockClassColorMap = {
-        'c-white': '#ffffff',
-        'c-blue': '#3388ff',
-        'c-red': '#ff334b',
-        'c-yellow': '#ffee00',
-        'c-green': '#00ff66',
-        'c-skyblue': '#00bfff',
-        'c-orange': '#ff9900',
-        'c-black': '#111111'
-    };
-    const clockColor = clockClassColorMap[savedClockClass] || '#ff334b';
-    const clockFont = (typeof currentClockFont !== 'undefined' && currentClockFont) ? currentClockFont : "'Shippori Mincho', serif";
     const checkedHighLineup = getAllGachaLineupPool().filter(
         item => item.checked && item.url && (item.rarity === "★6" || item.rarity === "★5" || item.rarity === "★4")
     );
     const availableAddImages = masterDriveImages.filter(img => img && img.url && !deletedDriveImageUrls.includes(img.url));
-
     const pityUiHtml = pityEnabled ? `
         <div onclick="openGachaPityExchangeModal()" style="background: rgba(15,15,15,0.88); border: 1px solid ${isPityReached ? '#ffee00' : '#00f5d4'}; border-radius: 10px; padding: 6px 8px; cursor: pointer; box-shadow: ${isPityReached ? '0 0 12px rgba(255,238,0,0.8)' : '0 2px 8px rgba(0,0,0,0.6)'};">
             <div style="display:flex; justify-content:space-between; align-items:center; font-size:0.7rem; margin-bottom:3px;">
@@ -4004,51 +4021,35 @@ function renderGachaScreen() {
             </div>
         </div>
     ` : '';
-
     container.innerHTML = `
-    <div style="position: absolute; top: 0; left: 0; width: 100%; height: 100%; box-sizing: border-box; padding: 10px 10px 95px 10px; display: flex; flex-direction: column; justify-content: space-between; overflow: hidden;">
+    <div style="position: absolute; top: 0; left: 0; width: 100%; height: 100%; box-sizing: border-box; padding: 15px 15px calc(75px + env(safe-area-inset-bottom, 0px)) 15px; display: flex; flex-direction: column; justify-content: space-between; overflow: hidden;">
         
-               <div id="gacha-slideshow-bg" style="position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: 0; overflow: hidden;">
+        <div id="gacha-slideshow-bg" style="position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: 0; overflow: hidden;">
             ${slideBanners.map((url, idx) => `
                 <img class="gacha-slide-banner" data-index="${idx}" src="${url}" alt="ガチャ背景${idx + 1}" style="position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: cover; object-position: center; opacity: ${idx === 0 ? '1' : '0'}; transition: opacity 1s ease-in-out; filter: brightness(0.85); pointer-events: none;">
             `).join('')}
-            <div style="position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: linear-gradient(180deg, rgba(0,0,0,0.2) 0%, rgba(0,0,0,0.6) 100%); z-index: 1; pointer-events: none;"></div>
+            <div style="position: absolute; top: 0; left: 0; width: 100%; height: 160px; background: linear-gradient(180deg, rgba(0,0,0,0.85) 0%, rgba(0,0,0,0) 100%); z-index: 1; pointer-events: none;"></div>
+            <div style="position: absolute; bottom: 0; left: 0; width: 100%; height: 220px; background: linear-gradient(0deg, rgba(0,0,0,0.9) 0%, rgba(0,0,0,0) 100%); z-index: 1; pointer-events: none;"></div>
         </div>
-
 
         <div style="position: relative; z-index: 2; display: flex; justify-content: space-between; align-items: flex-start; width: 100%;">
-            <div style="display: flex; align-items: center; background: rgba(0,0,0,0.5); padding: 4px 10px; border-radius: 20px; backdrop-filter: blur(4px); border: 1px solid rgba(255,255,255,0.2);">
-                <img src="${userIconSrc}" style="width: 24px; height: 24px; border-radius: 50%; object-fit: cover; margin-right: 6px; border: 1px solid #00f5d4;">
-                <span style="color: #00f5d4; font-size: 0.85rem; font-weight: bold; text-shadow: 0 0 6px rgba(0,245,212,0.5);">💎 ${userGem}</span>
+            <div style="display: flex; align-items: center; background: rgba(0,0,0,0.65); padding: 6px 12px; border-radius: 20px; backdrop-filter: blur(6px); border: 1px solid rgba(0,245,212,0.4);">
+                <img src="${userIconSrc}" style="width: 28px; height: 28px; border-radius: 50%; object-fit: cover; margin-right: 8px; border: 1px solid #00f5d4;">
+                <span style="color: #00f5d4; font-size: 0.9rem; font-weight: bold; text-shadow: 0 0 6px rgba(0,245,212,0.5);">💎 ${userGem}</span>
             </div>
             
-           <div style="background:#1a1a1a; border:1px solid #444; border-radius:8px; padding:10px; margin-bottom:12px;">
-                    <div style="font-size:0.8rem; font-weight:bold; color:#00f5d4; margin-bottom:6px;">➕ ラインナップ追加</div>
-                    <select id="gacha-modal-add-rarity" class="admin-input" style="margin:0 0 6px 0; padding:6px;">
-                        <option value="★6">★6</option>
-                        <option value="★5">★5</option>
-                        <option value="★4">★4</option>
-                        <option value="★3">★3</option>
-                        <option value="★2">★2</option>
-                    </select>
-                    <select id="gacha-modal-add-img" class="admin-input" style="margin:0 0 6px 0; padding:6px;">
-                        <option value="">(画像を選択してください)</option>
-                        ${availableAddImages.map(img => `<option value="${img.url}">${img.name}</option>`).join('')}
-                    </select>
-                    <button type="button" onclick="addLineupFromGachaModal()" style="width:100%; background:#00f5d4; color:#000; border:none; padding:7px; border-radius:6px; font-weight:bold; font-size:0.8rem; cursor:pointer;">➕ ラインナップに追加</button>
+            <div style="display: flex; flex-direction: column; align-items: flex-end; gap: 6px;">
+                <div style="text-align: right;">
+                    <div class="clock-title" style="font-size: 0.6rem; color: #aaa;">現在時刻</div>
+                    <div id="gacha-live-clock" class="clock-time ${savedClockClass}" style="font-size: 1.4rem;">${timeStr}</div>
                 </div>
-                <div style="font-size: 0.8rem; font-weight: bold; color: #ffcc00; margin-bottom: 6px;">✨ ラインナップ一覧 (★6・★5・★4 チェック表示)</div>
-                <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 15px;">
-                    ${checkedHighLineup.length > 0 ? checkedHighLineup.map(item => `
-                        <div style="background: rgba(0,0,0,0.4); border: 1px solid #444; border-radius: 6px; padding: 4px; text-align: center;">
-                       <img src="${item.url}" alt="${item.name}" style="width: 100%; height: 64px; object-fit: cover; border-radius: 4px; margin-bottom: 2px; display: block;">
-                            <span style="font-size: 0.65rem; color: #fff; background: #333; padding: 1px 4px; border-radius: 3px;">${item.rarity}</span>
-                        </div>
-                    `).join('') : '<p style="font-size: 0.75rem; color: #aaa; text-align: center; grid-column: span 3;">チェックされた★6・★5・★4アイテムがありません</p>'}
-                </div>
+                <button type="button" onclick="toggleGachaRateModal()" style="background: rgba(20,20,20,0.85); color: #00f5d4; border: 1px solid #00f5d4; border-radius: 8px; padding: 5px 10px; font-size: 0.75rem; font-weight: bold; cursor: pointer; backdrop-filter: blur(4px); font-family: inherit;">
+                    📊 提供割合・詳細
+                </button>
+            </div>
         </div>
 
-        <div style="position: relative; z-index: 2; display: flex; justify-content: space-between; align-items: flex-end; width: 100%; margin-bottom: 5px; gap: 8px;">
+        <div style="position: relative; z-index: 2; display: flex; justify-content: space-between; align-items: flex-end; width: 100%; gap: 8px;">
             
             <div style="display: flex; flex-direction: column; gap: 4px; width: 55%;">
                 <span style="background: #28a745; color: #fff; font-size: 0.65rem; font-weight: bold; padding: 2px 6px; border-radius: 4px; width: fit-content;">${currentGachaConfig.type}</span>
@@ -4064,32 +4065,53 @@ function renderGachaScreen() {
 
             <div style="display: flex; flex-direction: column; gap: 6px; width: 42%;">
                 ${pityUiHtml}
+                ${allowSingle ? `
                 <button onclick="pullGacha(1)" style="background: linear-gradient(135deg, #00f5d4, #0088cc); color: #000; border: 1px solid rgba(255,255,255,0.5); border-radius: 10px; padding: 8px 6px; text-align: center; cursor: pointer; font-family:inherit; box-shadow: 0 4px 10px rgba(0,0,0,0.5);">
                     <div style="font-size: 0.85rem; font-weight: 800;">1回引く</div>
                     <div style="font-size: 0.75rem; color: #111; font-weight: bold;">💎 ${costSingle.toLocaleString()}</div>
                 </button>
+                ` : ''}
+                ${allowMulti ? `
                 <button onclick="pullGacha(10)" style="background: linear-gradient(135deg, #ffee00, #ff9900); color: #000; border: 1px solid rgba(255,255,255,0.5); border-radius: 10px; padding: 8px 6px; text-align: center; cursor: pointer; font-family:inherit; box-shadow: 0 4px 10px rgba(0,0,0,0.5);">
                     <div style="font-size: 0.85rem; font-weight: 800;">10回引く</div>
                     <div style="font-size: 0.75rem; color: #111; font-weight: bold;">💎 ${costMulti.toLocaleString()}</div>
                 </button>
+                ` : ''}
             </div>
         </div>
 
-        <div id="gacha-rate-popup-modal" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.85); z-index: 999; justify-content: center; align-items: center;" onclick="toggleGachaRateModal()">
+        <div id="gacha-rate-popup-modal" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.85); z-index: 9999; justify-content: center; align-items: center;" onclick="toggleGachaRateModal()">
             <div style="background: #222; border: 2px solid #00f5d4; border-radius: 12px; padding: 15px; width: 90%; max-width: 350px; max-height: 80vh; overflow-y: auto;" onclick="event.stopPropagation()">
                 <h4 style="color: #00f5d4; margin-bottom: 10px; text-align: center;">📊 ガチャ詳細・排出率 & ラインナップ</h4>
                 <table class="rate-table" style="margin-bottom: 15px; width:100%;">
                     <thead><tr><th>★6</th><th>★5</th><th>★4</th><th>★3</th><th>★2</th></tr></thead>
-                    <tbody><tr><td>${rates["★6"]}%</td><td>${rates["★5"]}%</td><td>${rates["★4"]}%</td><td>${rates["★3"]}%</td><td>${rates["★2"]}%</td></tr></tbody>
+                    <tbody><tr><td>${rates["★6"] ?? 0}%</td><td>${rates["★5"] ?? 0}%</td><td>${rates["★4"] ?? 0}%</td><td>${rates["★3"] ?? 0}%</td><td>${rates["★2"] ?? 0}%</td></tr></tbody>
                 </table>
-                <div style="font-size: 0.8rem; font-weight: bold; color: #ffcc00; margin-bottom: 6px;">✨ ピックアップ対象一覧 (★4〜★6)</div>
+                ${isNeo ? `
+                <div style="background:#1a1a1a; border:1px solid #444; border-radius:8px; padding:10px; margin-bottom:12px;">
+                    <div style="font-size:0.8rem; font-weight:bold; color:#00f5d4; margin-bottom:6px;">➕ ラインナップ追加 (管理者用)</div>
+                    <select id="gacha-modal-add-rarity" class="admin-input" style="margin:0 0 6px 0; padding:6px;">
+                        <option value="★6">★6</option>
+                        <option value="★5">★5</option>
+                        <option value="★4">★4</option>
+                        <option value="★3">★3</option>
+                        <option value="★2">★2</option>
+                    </select>
+                    <select id="gacha-modal-add-img" class="admin-input" style="margin:0 0 6px 0; padding:6px;">
+                        <option value="">(画像を選択してください)</option>
+                        ${availableAddImages.map(img => `<option value="${img.url}">${img.name}</option>`).join('')}
+                    </select>
+                    <button type="button" onclick="addLineupFromGachaModal()" style="width:100%; background:#00f5d4; color:#000; border:none; padding:7px; border-radius:6px; font-weight:bold; font-size:0.8rem; cursor:pointer;">➕ ラインナップに追加</button>
+                </div>
+                ` : ''}
+                <div style="font-size: 0.8rem; font-weight: bold; color: #ffcc00; margin-bottom: 6px;">✨ ラインナップ一覧 (★6・★5・★4 チェック表示)</div>
                 <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 15px;">
-                    ${Array.isArray(currentGachaConfig.rarityBanners) ? currentGachaConfig.rarityBanners.filter(item => item.checked && item.url).map(item => `
+                    ${checkedHighLineup.length > 0 ? checkedHighLineup.map(item => `
                         <div style="background: rgba(0,0,0,0.4); border: 1px solid #444; border-radius: 6px; padding: 4px; text-align: center;">
-                            <div style="width: 100%; height: 50px; background-image: url('${item.url}'); background-size: cover; background-position: center; border-radius: 4px; margin-bottom: 2px;"></div>
-                            <span style="font-size: 0.65rem; color: #fff; background: #333; padding: 1px 4px; border-radius: 3px;">${item.rarity || 'ピックアップ'}</span>
+                            <img src="${item.url}" alt="${item.name}" style="width: 100%; height: 64px; object-fit: cover; border-radius: 4px; margin-bottom: 2px; display: block;">
+                            <span style="font-size: 0.65rem; color: #fff; background: #333; padding: 1px 4px; border-radius: 3px;">${item.rarity}</span>
                         </div>
-                    `).join('') : '<p style="font-size: 0.75rem; color: #aaa; text-align: center; grid-column: span 3;">対象アイテムがありません</p>'}
+                    `).join('') : '<p style="font-size: 0.75rem; color: #aaa; text-align: center; grid-column: span 3;">チェックされた★6・★5・★4アイテムがありません</p>'}
                 </div>
                 <button onclick="toggleGachaRateModal()" style="width: 100%; background: #00f5d4; color: #000; border: none; padding: 8px; border-radius: 6px; font-weight: bold; cursor: pointer;">閉じる</button>
             </div>
@@ -5027,10 +5049,13 @@ const isActive = gift.active !== false;
 const row = document.createElement('div');
 row.style.cssText = "display:flex; justify-content:space-between; align-items:center; background:#222; padding:6px 10px; border-radius:6px; margin-bottom:4px;";
 row.innerHTML = `
-<span style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:155px;">${gift.title}</span>
-<div style="display:flex; align-items:center; gap:6px;">
+<div style="min-width:0; flex:1; margin-right:6px;">
+<div style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-weight:bold; color:#fff;">${gift.title}</div>
+<div style="font-size:0.7rem; color:#00f5d4;">💎:${Number(gift.gem || 0).toLocaleString()} | 🪙:${Number(gift.coin || 0).toLocaleString()}</div>
+</div>
+<div style="display:flex; align-items:center; gap:6px; flex-shrink:0;">
 <button onclick="adminEditGlobalGift('${gift.id}')" style="background:#ffee00; color:#000; border:none; padding:2px 7px; border-radius:4px; cursor:pointer; font-size:0.72rem; font-weight:bold;">編集</button>
-<button onclick="toggleGiftActive('gift.id')"style="background:{isActive ? '#00f5d4' : '#555'}; color:isActive?'#000':'#fff';border:none;padding:2px8px;border-radius:4px;cursor:pointer;font-size:0.75rem;">{isActive ? '配布中(ON)' : '一時停止(OFF)'}</button>
+<button onclick="toggleGiftActive('${gift.id}')" style="background:${isActive ? '#00f5d4' : '#555'}; color:${isActive ? '#000' : '#fff'}; border:none; padding:2px 8px; border-radius:4px; cursor:pointer; font-size:0.75rem;">${isActive ? '配布中(ON)' : '一時停止(OFF)'}</button>
 <button onclick="adminDeleteGlobalGift('${gift.id}')" style="background:#ff334b; color:#fff; border:none; padding:2px 8px; border-radius:4px; cursor:pointer; font-size:0.75rem;">削除</button>
 </div>
 `;
@@ -5130,7 +5155,9 @@ alert("送信先（全員または特定メンバー）を選択してくださ�
 return;
 }
 renderAdminGiftManageList();
+renderAdminMemberPresentView();
 reloadUserData();
+if (typeof syncDataToGas === 'function') syncDataToGas("sendGift");
 }
 function startAdminNoticeEdit(id) {
 const notice = globalNotices.find(n => n.id === id);
@@ -5238,10 +5265,10 @@ const isActive = notice.active !== false;
 const row = document.createElement('div');
 row.style.cssText = "display:flex; justify-content:space-between; align-items:center; background:#222; padding:6px 10px; border-radius:6px; margin-bottom:4px;";
 row.innerHTML = `
-<span style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:155px;">notice.title({notice.date})</span>
-<div style="display:flex; align-items:center; gap:5px;">
+<span style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:155px;">${notice.title} (${notice.date})</span>
+<div style="display:flex; align-items:center; gap:5px; flex-shrink:0;">
 <button onclick="startAdminNoticeEdit('${notice.id}')" style="background:#ffee00; color:#000; border:none; padding:2px 6px; border-radius:4px; cursor:pointer; font-size:0.7rem; font-weight:bold;">編集</button>
-<button onclick="toggleNoticeActive('notice.id')"style="background:{isActive ? '#00f5d4' : '#555'}; color:isActive?'#000':'#fff';border:none;padding:2px6px;border-radius:4px;cursor:pointer;font-size:0.7rem;">{isActive ? '表示中' : '一時停止'}</button>
+<button onclick="toggleNoticeActive('${notice.id}')" style="background:${isActive ? '#00f5d4' : '#555'}; color:${isActive ? '#000' : '#fff'}; border:none; padding:2px 6px; border-radius:4px; cursor:pointer; font-size:0.7rem;">${isActive ? '表示中' : '一時停止'}</button>
 <button onclick="adminDeleteNotice('${notice.id}')" style="background:#ff334b; color:#fff; border:none; padding:2px 6px; border-radius:4px; cursor:pointer; font-size:0.7rem;">削除</button>
 </div>
 `;
@@ -5510,7 +5537,8 @@ function executeGachaPityExchange(poolIndex) {
 }
 // 🎲 レアリティ＆ラインナップ画像抽選ロジック
 function rollSingleGacha(type) {
-    const rates = GACHA_RATES[type] || { "★6": 0.4, "★5": 6.6, "★4": 23, "★3": 30, "★2": 40 };
+    const rates = getEffectiveGachaRates(currentGachaConfig || { type: type });
+
     const rand = Math.random() * 100;
 
     let cum = 0;
@@ -6627,3 +6655,4 @@ setTimeout(initDynamicPlaylist, 500);
 </script>
 </body>
 </html>
+
