@@ -4376,7 +4376,6 @@ async function fetchGasAppContent() {
                     masterDriveImages.push({ ...normalizedItem, rarity: rarity, checked: false });
                 }
                     }
-                }
             });
             localStorage.setItem('nexus_master_gacha_images', JSON.stringify(masterDriveImages));
             if (typeof populateAdminSelects === 'function') populateAdminSelects();
